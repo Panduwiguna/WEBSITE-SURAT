@@ -23,8 +23,25 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // 2. Fungsi Utama Pemrosesan Dokumen
+  let processRunId = 0;
+
+  function syncActiveSampleSelectors(caseKey) {
+    document.querySelectorAll('.case-btn').forEach(b => {
+      b.classList.toggle('active', b.getAttribute('data-case') === caseKey);
+    });
+
+    const officialSelect = document.getElementById('officialSampleSelect');
+    if (officialSelect) {
+      const hasOption = Array.from(officialSelect.options).some(opt => opt.value === caseKey);
+      officialSelect.value = hasOption ? caseKey : '';
+    }
+  }
+
   async function processDocument(caseKey, skipAnimation = false) {
+    const runId = ++processRunId;
     currentCaseKey = caseKey;
+    syncActiveSampleSelectors(caseKey);
+
     const doc = renderer.loadCase(caseKey);
     if (!doc) return;
 
@@ -35,13 +52,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!skipAnimation) {
       updateStepperUI(0, true);
       await pipeline.runPipelineAnimation(
-        (stepIndex, step) => {
+        (stepIndex) => {
+          if (runId !== processRunId) return;
           updateStepperUI(stepIndex, true);
         },
         () => {
+          if (runId !== processRunId) return;
           updateStepperUI(4, false, true);
         }
       );
+      if (runId !== processRunId) return;
+    } else {
+      updateStepperUI(4, false, true);
     }
 
     // Render Bounding Boxes
@@ -50,7 +72,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Update Panel Audit Kanan
     renderAuditScorecard(currentEvaluation);
     renderIssuesList(currentEvaluation);
-    renderStructuredDataTable(doc);
+    renderStructuredDataTable(doc, currentEvaluation);
     updateMetaBadges(doc);
   }
 
@@ -105,7 +127,14 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    result.issues.forEach(issue => {
+    const severityOrder = { error: 0, warning: 1, info: 2, success: 3 };
+    const sortedIssues = [...result.issues].sort((a, b) => {
+      const rankA = severityOrder[a.severity] ?? 9;
+      const rankB = severityOrder[b.severity] ?? 9;
+      return rankA - rankB;
+    });
+
+    sortedIssues.forEach(issue => {
       const card = document.createElement('div');
       card.className = `issue-card ${issue.severity}`;
       card.setAttribute('data-bbox-id', issue.bboxId);
@@ -185,38 +214,62 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // 6. UI Helpers: Structured Data Table
-  function renderStructuredDataTable(doc) {
+  function renderStructuredDataTable(doc, evaluation = currentEvaluation) {
     const tbody = document.getElementById('dataTableBody');
+    const ext = doc.extracted || {};
+    const kopText = ext.kop_text || '-';
+    const kopDisplay = kopText.length > 72 ? `${kopText.substring(0, 72)}...` : kopText;
+    const tujuanDisplay = ext.tujuan ? ext.tujuan.replace(/\n/g, ', ') : '-';
+    const acara = ext.rincian_acara;
+    const acaraRow = acara
+      ? `<tr><td class="prop-name">Rincian Acara</td><td class="prop-val">${escapeHtml(`${acara.hariTanggal || '-'} | ${acara.waktu || '-'} | ${acara.tempat || '-'}`)}</td></tr>`
+      : '';
+
     tbody.innerHTML = `
-      <tr><td class="prop-name">Instansi / Kop</td><td class="prop-val">${escapeHtml(doc.extracted.kop_text.substring(0, 50))}...</td></tr>
-      <tr><td class="prop-name">Nomor Surat</td><td class="prop-val">${escapeHtml(doc.extracted.nomor_surat || '-')}</td></tr>
-      <tr><td class="prop-name">Lampiran</td><td class="prop-val">${escapeHtml(doc.extracted.lampiran || '-')}</td></tr>
-      <tr><td class="prop-name">Perihal / Hal</td><td class="prop-val">${escapeHtml(doc.extracted.hal || '-')}</td></tr>
-      <tr><td class="prop-name">Tanggal Surat</td><td class="prop-val">${escapeHtml(doc.extracted.tanggal || '-')}</td></tr>
-      <tr><td class="prop-name">Tujuan Surat</td><td class="prop-val">${escapeHtml(doc.extracted.tujuan.replace(/\n/g, ', '))}</td></tr>
-      <tr><td class="prop-name">Jumlah TTD</td><td class="prop-val">${doc.extracted.signature_count} Tanda Tangan Terdeteksi</td></tr>
-      <tr><td class="prop-name">Stempel Organisasi</td><td class="prop-val">${doc.extracted.has_official_stamp ? '✓ Cap Basah Terverifikasi' : '✗ Tidak Terdeteksi'}</td></tr>
+      <tr><td class="prop-name">Dokumen Aktif</td><td class="prop-val">${escapeHtml(doc.name || '-')}</td></tr>
+      <tr><td class="prop-name">Entitas Terdeteksi</td><td class="prop-val">${escapeHtml((evaluation && evaluation.detectedEntity) || doc.orgBadge || 'Umum / Ormawa')}</td></tr>
+      <tr><td class="prop-name">Instansi / Kop</td><td class="prop-val">${escapeHtml(kopDisplay)}</td></tr>
+      <tr><td class="prop-name">Nomor Surat</td><td class="prop-val">${escapeHtml(ext.nomor_surat || '-')}</td></tr>
+      <tr><td class="prop-name">Lampiran</td><td class="prop-val">${escapeHtml(ext.lampiran || '-')}</td></tr>
+      <tr><td class="prop-name">Perihal / Hal</td><td class="prop-val">${escapeHtml(ext.hal || '-')}</td></tr>
+      <tr><td class="prop-name">Tanggal Surat</td><td class="prop-val">${escapeHtml(ext.tanggal || '-')}</td></tr>
+      <tr><td class="prop-name">Tujuan Surat</td><td class="prop-val">${escapeHtml(tujuanDisplay)}</td></tr>
+      ${acaraRow}
+      <tr><td class="prop-name">Jumlah TTD</td><td class="prop-val">${Number(ext.signature_count || 0)} Tanda Tangan Terdeteksi</td></tr>
+      <tr><td class="prop-name">Stempel Organisasi</td><td class="prop-val">${ext.has_official_stamp ? '✓ Cap Basah Terverifikasi' : '✗ Tidak Terdeteksi'}</td></tr>
     `;
   }
 
   function updateMetaBadges(doc) {
+    const resEl = document.getElementById('metaResolution');
     const latencyEl = document.getElementById('metaLatency');
     const confEl = document.getElementById('metaConfidence');
-    // Simulasi latensi rendah kencang
     const randomLatency = Math.floor(Math.random() * 45) + 265;
+
+    if (resEl) {
+      resEl.textContent = doc.resolution || '800x1130 (A4 300 DPI)';
+    }
     latencyEl.textContent = `${randomLatency} ms`;
-    confEl.textContent = doc.id === 'case3' ? '88.2%' : '98.9%';
+    confEl.textContent = doc.confidence || (doc.id === 'case3' ? '88.2%' : '98.9%');
   }
 
-  // 7. Event Listeners untuk Case Buttons
+  // 7. Event Listeners untuk Case Buttons & Dropdown Sampel Resmi
   document.querySelectorAll('.case-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.case-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
       const caseKey = btn.getAttribute('data-case');
       processDocument(caseKey);
     });
   });
+
+  const officialSampleSelect = document.getElementById('officialSampleSelect');
+  if (officialSampleSelect) {
+    officialSampleSelect.addEventListener('change', (e) => {
+      const sampleKey = e.target.value;
+      if (sampleKey && window.SAMPLE_LETTERS && window.SAMPLE_LETTERS[sampleKey]) {
+        processDocument(sampleKey);
+      }
+    });
+  }
 
   // 8. Event Listeners: Zoom & View Controls
   document.getElementById('zoomInBtn').addEventListener('click', () => {
@@ -276,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // 9. Drag & Drop File Upload Handler
+  // 9. File Upload Handler (Gambar & PDF)
   const uploadBtn = document.getElementById('uploadDocBtn');
   const fileInput = document.getElementById('fileInput');
 
@@ -285,55 +338,119 @@ document.addEventListener('DOMContentLoaded', () => {
   fileInput.addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (file) handleCustomUpload(file);
+    fileInput.value = '';
   });
 
+  function matchReferenceByFilename(filename) {
+    const refs = Array.isArray(window.OFFICIAL_LETTER_REFERENCES)
+      ? window.OFFICIAL_LETTER_REFERENCES
+      : [];
+    const lower = (filename || '').toLowerCase();
+
+    if (lower.includes('pgsd')) return refs.find(r => r.id === 'hima-pgsd') || null;
+    if (lower.includes('himakum') || lower.includes('hukum')) return refs.find(r => r.id === 'himakum') || null;
+    if (lower.includes('hmsi') || lower.includes('sistem informasi')) return refs.find(r => r.id === 'hmsi') || null;
+    if (lower.includes('msa') || lower.includes('manajemen') || lower.includes('panpel')) return refs.find(r => r.id === 'kpum-msa') || null;
+    if (lower.includes('kpum')) return refs.find(r => r.id === 'kpum-unp') || null;
+    return null;
+  }
+
+  function formatFileSize(bytes) {
+    if (!bytes) return '0 KB';
+    return bytes >= 1024 * 1024
+      ? `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  function buildNeutralUploadedDoc(file, extras = {}) {
+    const matchedRef = matchReferenceByFilename(file.name);
+    if (matchedRef && typeof window.buildSampleFromReference === 'function') {
+      const refSample = window.buildSampleFromReference(matchedRef, 'uploaded');
+      return {
+        ...refSample,
+        id: 'uploaded',
+        name: `${extras.isPdfPlaceholder ? 'PDF' : 'Scan'} Unggahan: ${file.name}`,
+        fileSizeLabel: formatFileSize(file.size),
+        ...extras
+      };
+    }
+
+    return {
+      id: 'uploaded',
+      name: `${extras.isPdfPlaceholder ? 'PDF' : 'Scan'} Unggahan: ${file.name}`,
+      fileSizeLabel: formatFileSize(file.size),
+      badge: 'Unggahan Baru',
+      badgeType: 'warn',
+      description: 'Dokumen unggahan pengguna untuk pemeriksaan struktur dan kelengkapan komponen.',
+      layout: {
+        kop_surat: { detected: true, x: 40, y: 35, width: 720, height: 145 },
+        tanggal: { detected: true, x: 500, y: 195, width: 250, height: 35 },
+        meta: { detected: true, x: 40, y: 195, width: 440, height: 80 },
+        tujuan: { detected: true, x: 40, y: 290, width: 380, height: 75 },
+        isi: { detected: true, x: 40, y: 380, width: 720, height: 430 },
+        ttd: { detected: true, x: 40, y: 830, width: 720, height: 230 }
+      },
+      extracted: {
+        has_logo: !extras.isPdfPlaceholder,
+        kop_text: `Dokumen Unggahan (${file.name})`,
+        nomor_surat: '',
+        lampiran: '-',
+        hal: '',
+        tanggal: '',
+        tujuan: '',
+        isi_text: '',
+        signature_count: 0,
+        has_official_stamp: false,
+        pembuka: '',
+        penutup: ''
+      },
+      ...extras
+    };
+  }
+
   function handleCustomUpload(file) {
-    if (!file.type.startsWith('image/')) {
-      alert(`File "${file.name}" berhasil diunggah. Menjalankan pipeline deteksi...`);
-      processDocument('case2');
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|gif)$/i.test(file.name);
+
+    if (!isPdf && !isImage) {
+      showToast(`Format berkas "${file.name}" belum didukung oleh pemroses kanvas. Gunakan PNG, JPG, atau PDF.`);
+      return;
+    }
+
+    if (isPdf) {
+      const matchedRef = matchReferenceByFilename(file.name);
+      window.SAMPLE_LETTERS.uploaded = buildNeutralUploadedDoc(file, {
+        isPdfPlaceholder: !matchedRef,
+        resolution: matchedRef ? '800x1130 (Profil PDF)' : 'Mode Struktural PDF',
+        confidence: matchedRef ? '98.5% (Profil PDF)' : 'Menunggu OCR / PNG'
+      });
+      processDocument('uploaded');
+      showToast(
+        matchedRef
+          ? `PDF "${file.name}" dimuat dengan profil acuan ${matchedRef.tabLabel}.`
+          : `PDF "${file.name}" dimuat dalam pratinjau struktural (kanvas piksel langsung mendukung PNG/JPG).`
+      );
       return;
     }
 
     const reader = new FileReader();
-    reader.onload = function(evt) {
+    reader.onerror = () => {
+      showToast(`Gagal membaca berkas gambar "${file.name}".`);
+    };
+    reader.onload = (evt) => {
       const img = new Image();
-      img.onload = function() {
-        // Gambar dokumen unggahan langsung ke kanvas
-        renderer.ctx.clearRect(0, 0, renderer.width, renderer.height);
-        renderer.ctx.drawImage(img, 0, 0, renderer.width, renderer.height);
-
-        // Buat objek kasus unggahan
-        window.SAMPLE_LETTERS.uploaded = {
-          id: "uploaded",
-          name: `Scan Unggahan: ${file.name}`,
-          badge: "Hasil Scan",
-          badgeType: "warn",
-          description: "Dokumen dipindai dan diekstraksi melalui Computer Vision & OCR.",
-          layout: {
-            kop_surat: { detected: true, x: 40, y: 35, width: 720, height: 145 },
-            tanggal: { detected: true, x: 520, y: 195, width: 230, height: 35 },
-            meta: { detected: true, x: 40, y: 195, width: 440, height: 80 },
-            tujuan: { detected: true, x: 40, y: 290, width: 380, height: 75 },
-            isi: { detected: true, x: 40, y: 380, width: 720, height: 430 },
-            ttd: { detected: true, x: 40, y: 830, width: 720, height: 230 }
-          },
-          extracted: {
-            has_logo: true,
-            kop_text: "UNIVERSITAS NUSA PUTRA SUKABUMI FAKULTAS TEKNIK BEM FT",
-            nomor_surat: "021/BEM-FT/PINJAM/2026",
-            lampiran: "-",
-            hal: "Permohonan Peminjaman Aula",
-            tanggal: "24 Okt 2026",
-            tujuan: "Kepada Yth. Kepala Bagian Sarana & Prasarana",
-            isi_text: "Melalui surat ini kami memohon ijin peminjaman aula gedung utk agenda yang akan di laksanakan dgn susunan jadual terlampir.",
-            signature_count: 2,
-            has_official_stamp: true,
-            pembuka: "Dengan hormat,",
-            penutup: "Hormat kami,"
-          }
-        };
-
+      img.onerror = () => {
+        showToast(`Gambar "${file.name}" rusak atau formatnya tidak dapat dirender di kanvas.`);
+      };
+      img.onload = () => {
+        window.SAMPLE_LETTERS.uploaded = buildNeutralUploadedDoc(file, {
+          uploadedImage: img,
+          isPdfPlaceholder: false,
+          resolution: `${img.naturalWidth}x${img.naturalHeight} px`,
+          confidence: 'Visual Scan (Kanvas Aktif)'
+        });
         processDocument('uploaded');
+        showToast(`Gambar "${file.name}" berhasil dimuat ke kanvas inspektor.`);
       };
       img.src = evt.target.result;
     };
@@ -344,16 +461,34 @@ document.addEventListener('DOMContentLoaded', () => {
   const reportModal = document.getElementById('reportModal');
   const capstoneModal = document.getElementById('capstoneModal');
   const editorModal = document.getElementById('editorModal');
+  const navInspectorBtn = document.getElementById('navInspectorBtn');
+
+  function setActiveNav(activeId) {
+    document.querySelectorAll('.nav-link').forEach((link) => {
+      link.classList.toggle('active', link.id === activeId);
+    });
+  }
+
+  if (navInspectorBtn) {
+    navInspectorBtn.addEventListener('click', () => {
+      [reportModal, capstoneModal, editorModal, document.getElementById('databaseModal')]
+        .filter(Boolean)
+        .forEach((m) => m.classList.remove('active'));
+      setActiveNav('navInspectorBtn');
+    });
+  }
 
   document.getElementById('exportReportBtn').addEventListener('click', () => {
     openReportModal();
   });
 
   document.getElementById('capstoneInfoBtn').addEventListener('click', () => {
+    setActiveNav('capstoneInfoBtn');
     capstoneModal.classList.add('active');
   });
 
   document.getElementById('liveEditorBtn').addEventListener('click', () => {
+    setActiveNav('liveEditorBtn');
     editorModal.classList.add('active');
   });
 
@@ -397,6 +532,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     editorModal.classList.remove('active');
+    setActiveNav('navInspectorBtn');
     processDocument('custom');
   });
 
@@ -458,6 +594,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Buka Modal Database
   if (databaseBtn) {
     databaseBtn.addEventListener('click', () => {
+      setActiveNav('databaseBtn');
       databaseModal.classList.add('active');
       loadDatabaseData();
     });
@@ -592,6 +729,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.addEventListener('click', (e) => {
         const caseKey = e.currentTarget.getAttribute('data-case');
         databaseModal.classList.remove('active');
+        setActiveNav('navInspectorBtn');
         if (caseKey && ['case1', 'case2', 'case3'].includes(caseKey)) {
           document.querySelectorAll('.case-btn').forEach(b => {
             b.classList.toggle('active', b.getAttribute('data-case') === caseKey);
@@ -706,6 +844,7 @@ document.addEventListener('DOMContentLoaded', () => {
       capstoneModal.classList.remove('active');
       editorModal.classList.remove('active');
       if (databaseModal) databaseModal.classList.remove('active');
+      setActiveNav('navInspectorBtn');
     });
   });
 
@@ -727,10 +866,13 @@ document.addEventListener('DOMContentLoaded', () => {
     tbody.innerHTML = '';
     res.issues.forEach(iss => {
       const tr = document.createElement('tr');
-      const badgeColor = iss.severity === 'error' ? '#ef4444' : (iss.severity === 'warning' ? '#f59e0b' : '#10b981');
+      const badgeColor = iss.severity === 'error'
+        ? '#ef4444'
+        : (iss.severity === 'warning' ? '#f59e0b' : (iss.severity === 'info' ? '#D92B6B' : '#10b981'));
+      const severityText = iss.severity === 'info' ? 'VARIASI WAJAR' : iss.severity.toUpperCase();
       tr.innerHTML = `
         <td><strong>${iss.category}</strong></td>
-        <td><span style="color:${badgeColor}; font-weight:bold;">${iss.severity.toUpperCase()}</span></td>
+        <td><span style="color:${badgeColor}; font-weight:bold;">${severityText}</span></td>
         <td>${escapeHtml(iss.title)}</td>
         <td>${escapeHtml(iss.desc)}</td>
         <td>${iss.autofix ? `<code style="font-size:11px;">${escapeHtml(iss.autofix)}</code>` : '-'}</td>

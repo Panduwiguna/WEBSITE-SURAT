@@ -1,0 +1,82 @@
+/* ==========================================================================
+   DOCUVALID AJA | DESIGN SYSTEM TOKENS
+   Palet marun gelap, aksen gradien magenta-ungu, kontras hitam-putih bersih
+   ========================================================================== */
+
+:root {
+  /* Core Surfaces */
+  --bg-primary: #280C0E;
+  --bg-secondary: #2B0D10;
+  --bg-surface: #1A0608;
+  --bg-surface-elevated: #361114;
+  --bg-black: #000000;
+  --bg-card: rgba(20, 5, 7, 0.78);
+  --bg-card-hover: rgba(43, 13, 16, 0.88);
+  --bg-panel-translucent: rgba(26, 6, 8, 0.72);
+  --bg-header-translucent: rgba(40, 12, 14, 0.86);
+
+  /* Borders */
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-medium: rgba(255, 255, 255, 0.24);
+  --border-strong: rgba(255, 255, 255, 0.48);
+  --border-active: #FFFFFF;
+
+  /* Text */
+  --text-primary: #FFFFFF;
+  --text-secondary: rgba(255, 255, 255, 0.78);
+  --text-muted: rgba(255, 255, 255, 0.56);
+  --text-inverse: #000000;
+
+  /* Brand Gradient Accent (Geometric Logo & Primary Accents) */
+  --accent-magenta: #D92B6B;
+  --accent-purple: #6A2C70;
+  --accent-gradient: linear-gradient(135deg, #D92B6B 0%, #6A2C70 100%);
+  --accent-primary: #D92B6B;
+  --accent-primary-hover: #BF225C;
+
+  /* Semantic Audit Colors (Controlled Saturation for Document Inspector) */
+  --status-success: #22C55E;
+  --status-success-bg: rgba(34, 197, 94, 0.14);
+  --status-success-border: rgba(34, 197, 94, 0.36);
+
+  --status-warning: #F59E0B;
+  --status-warning-bg: rgba(245, 158, 11, 0.14);
+  --status-warning-border: rgba(245, 158, 11, 0.36);
+
+  --status-danger: #EF4444;
+  --status-danger-bg: rgba(239, 68, 68, 0.14);
+  --status-danger-border: rgba(239, 68, 68, 0.36);
+
+  --status-info: #FFFFFF;
+  --status-info-bg: rgba(255, 255, 255, 0.1);
+  --status-info-border: rgba(255, 255, 255, 0.28);
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Outfit', 'Inter', sans-serif;
+  --font-mono: 'Fira Code', monospace;
+
+  /* Tracking & Radii */
+  --tracking-nav: 0.2em;
+  --tracking-label: 0.18em;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-full: 9999px;
+
+  /* Minimalist Motion & Subtle Elevation */
+  --transition-fast: 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-normal: 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  --shadow-subtle: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --shadow-modal: 0 20px 48px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

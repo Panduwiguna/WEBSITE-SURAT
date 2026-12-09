@@ -167,7 +167,9 @@ async def scan_surat(file: UploadFile = File(...)):
         # Coba decode gambar jika opencv terpasang
         width, height = 800, 1130
         try:
+            # pyrefly: ignore[missing-import]
             import cv2
+            # pyrefly: ignore[missing-import]
             import numpy as np
             nparr = np.frombuffer(contents, np.uint8)
             img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)

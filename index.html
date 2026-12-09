@@ -8,7 +8,7 @@
   <meta name="description" content="Sistem cerdas berbasis Computer Vision untuk audit surat organisasi mahasiswa.">
 
   <!-- Favicon Logo -->
-  <link rel="icon" type="image/png" href="./Logo.png">
+  <link rel="icon" type="image/png" href="./Logo2.jpg">
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,24 +17,47 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Outfit:wght@100;200;300;400;500;600;700;800;900&family=Fira+Code:wght@300;400;500;600;700&display=swap"
     rel="stylesheet">
 
-  <!-- Stylesheet -->
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/style.css">
 </head>
 
 <body>
-  <!-- Animated Background Mesh -->
-  <div class="bg-mesh"></div>
+  <!-- Layer Animasi Background Titik Putih -->
+  <canvas id="bg-dots-canvas" aria-hidden="true"></canvas>
 
   <div class="app-container">
     <!-- ================= NAVBAR ================= -->
     <header class="navbar">
       <div class="brand-wrapper">
-        <img src="Logo.png" alt="DocuValid Logo" class="brand-logo">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="./Logo2.jpg" alt="Logo DocuValid Aja" class="brand-logo" />
+          <defs>
+            <linearGradient id="docuBrandGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#D92B6B" />
+              <stop offset="100%" stop-color="#6A2C70" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="36" height="36" rx="10" fill="url(#docuBrandGrad)" />
+          <path d="M13 11H23.5L28 15.5V29H13V11Z" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" />
+          <path d="M23 11V16H28" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" />
+          <path d="M16.5 22L19 24.5L24 19.5" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round" />
+          </svg>
+        </div>
         <div class="brand-text">
           <h1><span class="brand-title">DOCUVALID AJA</span> <span class="badge-pill">Capstone Project</span></h1>
-          <p>Dibuat oleh Kelompok 6 • Capstone CV, DL, PPL & MPTI</p>
+          <p>Kelompok 6 • Audit Format &amp; Struktur Surat BEM</p>
         </div>
       </div>
+
+      <nav class="nav-links" aria-label="Navigasi Utama">
+        <button type="button" id="navInspectorBtn" class="nav-link active">Inspektor</button>
+        <button type="button" id="databaseBtn" class="nav-link"
+          title="Buka Database & Riwayat Arsip Surat (SQLite)">Database Arsip (SQLite)</button>
+        <button type="button" id="capstoneInfoBtn" class="nav-link" title="Lihat Arsitektur, FURPS & WBS">Info
+          Proyek</button>
+      </nav>
 
       <div class="nav-actions">
         <!-- Preset Pedoman Aturan -->
@@ -44,27 +67,7 @@
           <option value="hima">Template: HIMA / HMJ Program Studi</option>
         </select>
 
-        <button id="databaseBtn" class="btn-ghost" style="border-color: rgba(56, 189, 248, 0.4); color: #38bdf8;"
-          title="Buka Database & Riwayat Arsip Surat (SQLite)">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <ellipse cx="12" cy="5" rx="9" ry="3"></ellipse>
-            <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path>
-            <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path>
-          </svg>
-          Database Arsip (SQLite)
-        </button>
-
-        <button id="capstoneInfoBtn" class="btn-ghost" title="Lihat Arsitektur, FURPS & WBS">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="16" x2="12" y2="12"></line>
-            <line x1="12" y1="8" x2="12.01" y2="8"></line>
-          </svg>
-          Info Proyek (MPTI/PPL)
-        </button>
-
-        <button id="liveEditorBtn" class="btn-ghost" style="border-color:var(--border-focus); color:#a5b4fc;"
-          title="Uji dan ketik teks surat kustom Anda sendiri">
+        <button type="button" id="liveEditorBtn" class="btn-ghost" title="Uji dan ketik teks surat kustom Anda sendiri">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 20h9"></path>
             <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
@@ -72,7 +75,7 @@
           Uji Penulisan Langsung
         </button>
 
-        <button id="uploadDocBtn" class="btn-primary">
+        <button type="button" id="uploadDocBtn" class="btn-primary">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
             <polyline points="17 8 12 3 7 8"></polyline>
@@ -88,15 +91,15 @@
     <section class="hero-section">
       <div class="hero-grid">
         <div class="hero-title">
-          <h2>Inspektur Otomatis Standar Administrasi Surat</h2>
-          <p>Pengecekan berbasis Deep Learning (Layout Analysis & PaddleOCR) terhadap kop surat, pola regex nomor,
+          <h2>Inspektur Otomatis Standar Administrasi Surat BEM Universitas Nusa Putra</h2>
+          <p>Pengecekan berbasis Deep Learning (Layout Analysis &amp; PaddleOCR) terhadap kop surat, pola regex nomor,
             tanggal PUEBI, tanda tangan, dan stempel basah.</p>
           <div class="furps-strip">
             <span class="furps-tag"><strong>[F]</strong> Functionality: 6 Module Aktif</span>
             <span class="furps-tag"><strong>[U]</strong> Usability: Interactive Canvas Sync</span>
             <span class="furps-tag"><strong>[R]</strong> Reliability: 98.9% OCR Conf</span>
-            <span class="furps-tag"><strong>[P]</strong> Performance: <300ms< /span>
-                <span class="furps-tag"><strong>[S]</strong> Supportability: Modular Rule Engine</span>
+            <span class="furps-tag"><strong>[P]</strong> Performance: &lt;300ms</span>
+            <span class="furps-tag"><strong>[S]</strong> Supportability: Modular Rule Engine</span>
           </div>
         </div>
 
@@ -116,6 +119,14 @@
             <span class="indicator"></span>
             <span>Kasus 3: Cacat / Ditolak (42%)</span>
           </button>
+          <select id="officialSampleSelect" class="rule-preset-select" title="Uji sampel surat resmi organisasi Universitas Nusa Putra">
+            <option value="">Sampel Surat Resmi (PDF)...</option>
+            <option value="hima_pgsd">Sampel: HIMA PGSD (Undangan)</option>
+            <option value="himakum">Sampel: HIMAKUM (Pemberitahuan)</option>
+            <option value="hmsi">Sampel: HMSI (Undangan)</option>
+            <option value="kpum_msa">Sampel: KPUM / MSA (3 TTD)</option>
+            <option value="kpum_unp">Sampel: KPUM UNP (Undangan)</option>
+          </select>
         </div>
       </div>
     </section>
@@ -210,9 +221,40 @@
 
           <!-- Floating Metadata Badge -->
           <div class="canvas-floating-meta">
-            <div class="meta-pill">Resolusi: <span>800x1130 (A4 300 DPI)</span></div>
+            <div class="meta-pill">Resolusi: <span id="metaResolution">800x1130 (A4 300 DPI)</span></div>
             <div class="meta-pill">Latency: <span id="metaLatency">284 ms</span></div>
             <div class="meta-pill">OCR Conf: <span id="metaConfidence">98.9%</span></div>
+          </div>
+        </div>
+
+        <!-- Panel Contoh Acuan Surat Resmi -->
+        <div class="ref-guide-card" id="refGuidePanel" aria-label="Contoh Acuan Surat Resmi">
+          <div class="ref-guide-header">
+            <div>
+              <h3>Contoh Acuan Surat Resmi</h3>
+              <p id="refGuideOrg" class="ref-guide-subtitle">Ormawa Universitas Nusa Putra</p>
+            </div>
+            <span id="refOriginBadge" class="ref-origin-badge">Acuan Umum</span>
+          </div>
+
+          <div class="ref-tabs" id="refTabs" role="tablist" aria-label="Pilih Contoh Surat Resmi">
+            <!-- Tombol tab dirender oleh js/reference-panel.js -->
+          </div>
+
+          <div class="ref-guide-body">
+            <div class="ref-image-frame" id="refImageFrame">
+              <img id="refPreviewImg" class="ref-preview-img" alt="Pratinjau contoh acuan surat resmi">
+            </div>
+
+            <div class="ref-details-col">
+              <div class="ref-meta-list" id="refMetaList">
+                <!-- Rincian struktur surat dirender oleh js/reference-panel.js -->
+              </div>
+              <div class="ref-variation-box">
+                <span class="ref-variation-label">Catatan Struktur &amp; Variasi</span>
+                <p id="refVariationNote" class="ref-variation-text">-</p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -313,7 +355,8 @@
             </ul>
             <div
               style="padding:0.75rem; background:var(--bg-surface); border-radius:var(--radius-md); border:1px solid var(--border-subtle); font-size:0.74rem;">
-              <span style="color:#a5b4fc; font-weight:600;">Catatan Supportability:</span> Modul aturan dirancang
+              <span style="color:var(--text-primary); font-weight:600;">Catatan Supportability:</span> Modul aturan
+              dirancang
               modular dan dapat disesuaikan untuk format organisasi kampus manapun tanpa perlu mengubah kode sumber
               inti.
             </div>
@@ -322,8 +365,7 @@
 
         <!-- Footer Actions -->
         <div class="audit-footer" style="display:flex; gap:0.6rem;">
-          <button id="saveToDbBtn" class="btn-ghost" style="border-color: rgba(16, 185, 129, 0.4); color: #34d399;"
-            title="Simpan rekam jejak hasil audit saat ini ke Database SQLite">
+          <button id="saveToDbBtn" class="btn-ghost" title="Simpan rekam jejak hasil audit saat ini ke Database SQLite">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
               <polyline points="17 21 17 13 7 13 7 21"></polyline>
@@ -458,13 +500,16 @@
         <h4 style="color:#a5b4fc; margin-bottom:0.4rem;">2. Rencana Pembagian Tugas Kelompok (WBS - MPTI):</h4>
         <div
           style="background:var(--bg-surface); padding:1rem; border-radius:var(--radius-md); border:1px solid var(--border-subtle); margin-bottom:1.2rem;">
-          <p><strong>Anggota 1 (Project Manager & Integration):</strong> Manajemen Sprint, WBS, arsitektur REST API &
+          <p><strong>Syahrizal Hamdala (Project Manager & Integration):</strong> Manajemen Sprint, WBS, arsitektur REST
+            API &
             deployment.</p>
-          <p><strong>Anggota 2 (Computer Vision & DL):</strong> Pipeline OpenCV (deskewing, filtering), training YOLOv8
+          <p><strong>Pandu Wiguna Ruswandi (Computer Vision & DL):</strong> Pipeline OpenCV (deskewing, filtering),
+            training YOLOv8
             DocLayNet & PaddleOCR.</p>
-          <p><strong>Anggota 3 (Frontend & Usability):</strong> Canvas 2D interactive viewer, SVG overlay bounding
+          <p><strong>Reval Mizar Haykal (Frontend & Usability):</strong> Canvas 2D interactive viewer, SVG overlay
+            bounding
             boxes, dan responsive design.</p>
-          <p><strong>Anggota 4 (NLP & QA/Testing):</strong> Rule engine regex, pengujian Blackbox, Unit testing, dan
+          <p><strong>Yaman (NLP & QA/Testing):</strong> Rule engine regex, pengujian Blackbox, Unit testing, dan
             kuesioner evaluasi SUS.</p>
         </div>
       </div>
@@ -540,7 +585,8 @@
               TTD:
               <select id="editSigCount"
                 style="background:var(--bg-secondary); color:#fff; border:1px solid var(--border-subtle); padding:2px 6px; border-radius:4px;">
-                <option value="2">2 Orang (Ketua & Sekjen)</option>
+                <option value="2">2 Orang (Ketua &amp; Sekjen)</option>
+                <option value="3">3 Orang (Ketua, Sekretaris &amp; Mengetahui)</option>
                 <option value="1">1 Orang (Tidak Lengkap)</option>
               </select>
             </label>
@@ -608,7 +654,8 @@
 
         <!-- Filter & Search Toolbar -->
         <div class="db-toolbar">
-          <input type="text" id="dbSearchInput" class="db-search-input" placeholder="Cari nomor surat, perihal, atau instansi...">
+          <input type="text" id="dbSearchInput" class="db-search-input"
+            placeholder="Cari nomor surat, perihal, atau instansi...">
           <select id="dbFilterStatus" class="db-filter-select">
             <option value="ALL">Semua Status</option>
             <option value="Lolos Validasi">Lolos Validasi</option>
@@ -646,8 +693,10 @@
         </div>
       </div>
 
-      <div class="modal-header" style="justify-content: space-between; border-top: 1px solid var(--border-subtle); border-bottom: none;">
-        <span id="dbConnectionStatus" style="font-size:0.75rem; color:#34d399; display:flex; align-items:center; gap:0.4rem;">
+      <div class="modal-header"
+        style="justify-content: space-between; border-top: 1px solid var(--border-subtle); border-bottom: none;">
+        <span id="dbConnectionStatus"
+          style="font-size:0.75rem; color:#34d399; display:flex; align-items:center; gap:0.4rem;">
           <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981;"></span>
           Database Aktif: <code>surat_database.db</code> (SQLite 3)
         </span>
@@ -657,9 +706,11 @@
   </div>
 
   <!-- Scripts -->
+  <script src="js/bg-dots.js" defer></script>
   <script src="js/rules-engine.js"></script>
   <script src="js/sample-letters.js"></script>
   <script src="js/cv-pipeline.js"></script>
+  <script src="js/reference-panel.js" defer></script>
   <script src="js/app.js"></script>
 </body>
 
