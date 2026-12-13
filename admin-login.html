@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login Admin | DOCUVALID AJA</title>
+  <meta name="description" content="Portal masuk khusus Admin pemilik sistem DOCUVALID AJA.">
+  <link rel="icon" type="image/png" href="/Logo2.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+  <canvas id="bg-dots-canvas" aria-hidden="true"></canvas>
+
+  <main class="admin-login-wrapper">
+    <section class="admin-login-card" aria-label="Login Admin Tunggal">
+      <div class="auth-logo-row" style="margin-bottom: 1.25rem;">
+        <img src="/Logo2.jpg" alt="Logo DocuValid Aja" class="auth-logo-img" />
+        <div>
+          <span class="auth-campus-tag">PORTAL PEMILIK SISTEM • ADMIN TUNGGAL</span>
+          <h2>DOCUVALID AJA</h2>
+        </div>
+      </div>
+
+      <p class="auth-lead" style="margin-bottom: 1.35rem;">
+        Masuk ke dashboard administratif untuk meninjau arsip database SQLite, riwayat uji surat, dan mengelola aturan/template pedoman.
+      </p>
+
+      <form id="adminLoginForm" class="auth-form" novalidate>
+        <div class="auth-field">
+          <label for="adminEmail">Email Admin Kampus</label>
+          <input type="email" id="adminEmail" class="auth-input" autocomplete="username"
+            placeholder="admin@nusaputra.ac.id" required>
+          <div id="adminEmailHint" class="auth-meta-preview neutral">
+            Wajib domain resmi <code>@nusaputra.ac.id</code>
+          </div>
+        </div>
+
+        <div class="auth-field">
+          <label for="adminPassword">Kata Sandi Admin</label>
+          <div class="auth-password-wrap">
+            <input type="password" id="adminPassword" class="auth-input" autocomplete="current-password"
+              placeholder="Masukkan kata sandi admin" required>
+            <button type="button" id="toggleAdminPw" class="toggle-pw-btn">Lihat</button>
+          </div>
+        </div>
+
+        <div id="adminLoginError" class="auth-alert error" style="display:none;"></div>
+
+        <button type="submit" id="adminLoginSubmit" class="btn-primary auth-submit-btn">
+          Masuk ke Dashboard Admin
+        </button>
+      </form>
+
+      <div class="auth-footer-links">
+        <a href="/" class="auth-guest-link" style="text-decoration:none;">← Kembali ke Halaman Uji Surat Publik</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/js/bg-dots.js" defer></script>
+  <script>
+    (function () {
+      const EMAIL_REGEX = /^[a-z0-9._+-]+@nusaputra\.ac\.id$/;
+      const form = document.getElementById('adminLoginForm');
+      const emailInput = document.getElementById('adminEmail');
+      const pwInput = document.getElementById('adminPassword');
+      const hintEl = document.getElementById('adminEmailHint');
+      const errorEl = document.getElementById('adminLoginError');
+      const submitBtn = document.getElementById('adminLoginSubmit');
+      const toggleBtn = document.getElementById('toggleAdminPw');
+
+      function normalizeEmail(v) {
+        return String(v || '').trim().toLowerCase();
+      }
+
+      function validateEmail(raw) {
+        const email = normalizeEmail(raw);
+        if (!email) return { valid: false, email, msg: 'Email admin wajib diisi.' };
+        if (!EMAIL_REGEX.test(email)) {
+          return {
+            valid: false,
+            email,
+            msg: 'Akses ditolak: gunakan email resmi kampus berakhiran @nusaputra.ac.id.'
+          };
+        }
+        return { valid: true, email, msg: '' };
+      }
+
+      function updateHint() {
+        const raw = emailInput.value;
+        if (!raw.trim()) {
+          emailInput.classList.remove('input-valid', 'input-invalid');
+          hintEl.className = 'auth-meta-preview neutral';
+          hintEl.innerHTML = 'Wajib domain resmi <code>@nusaputra.ac.id</code>';
+          return;
+        }
+        const check = validateEmail(raw);
+        if (check.valid) {
+          emailInput.classList.remove('input-invalid');
+          emailInput.classList.add('input-valid');
+          hintEl.className = 'auth-meta-preview valid';
+          hintEl.textContent = `Format email valid (${check.email})`;
+        } else {
+          emailInput.classList.remove('input-valid');
+          emailInput.classList.add('input-invalid');
+          hintEl.className = 'auth-meta-preview invalid';
+          hintEl.textContent = check.msg;
+        }
+      }
+
+      emailInput.addEventListener('input', updateHint);
+      emailInput.addEventListener('blur', () => {
+        emailInput.value = normalizeEmail(emailInput.value);
+        updateHint();
+      });
+
+      toggleBtn.addEventListener('click', () => {
+        const hidden = pwInput.type === 'password';
+        pwInput.type = hidden ? 'text' : 'password';
+        toggleBtn.textContent = hidden ? 'Tutup' : 'Lihat';
+      });
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        errorEl.style.display = 'none';
+        const check = validateEmail(emailInput.value);
+        emailInput.value = check.email;
+        updateHint();
+
+        if (!check.valid) {
+          errorEl.style.display = 'block';
+          errorEl.textContent = check.msg;
+          return;
+        }
+        if (!pwInput.value) {
+          errorEl.style.display = 'block';
+          errorEl.textContent = 'Kata sandi admin wajib diisi.';
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Memverifikasi Sesi Admin...';
+
+        try {
+          const res = await fetch('/api/admin/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ email: check.email, password: pwInput.value })
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            errorEl.style.display = 'block';
+            errorEl.textContent = res.status === 503
+              ? 'Backend API (FastAPI port 8000) belum aktif.'
+              : (data.detail || data.message || 'Kredensial admin tidak valid.');
+            return;
+          }
+          window.location.href = '/admin';
+        } catch (_) {
+          errorEl.style.display = 'block';
+          errorEl.textContent = 'Tidak dapat terhubung ke server autentikasi.';
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Masuk ke Dashboard Admin';
+        }
+      });
+    })();
+  </script>
+</body>
+
+</html>

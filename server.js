@@ -17,8 +17,60 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon'
 };
 
-const server = http.createServer((req, res) => {
-  let parsedUrl = new URL(req.url, `http://${req.headers.host}`);
+const SENSITIVE_FILES = new Set([
+  '/surat_database.db',
+  '/schema.sql',
+  '/backend.py',
+  '/database.py',
+  '/server.js'
+]);
+
+function verifyAdminSession(req) {
+  return new Promise((resolve) => {
+    const verifyReq = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: BACKEND_PORT,
+        path: '/api/admin/verify',
+        method: 'GET',
+        headers: {
+          cookie: req.headers.cookie || '',
+          authorization: req.headers.authorization || '',
+          host: `127.0.0.1:${BACKEND_PORT}`
+        }
+      },
+      (verifyRes) => {
+        verifyRes.resume();
+        resolve(verifyRes.statusCode === 200);
+      }
+    );
+    verifyReq.on('error', () => resolve(false));
+    verifyReq.end();
+  });
+}
+
+function serveStaticFile(res, relativePath, extraHeaders = {}) {
+  const safePath = path.normalize(relativePath).replace(/^(\.\.[\/\\])+/, '');
+  const filePath = path.join(__dirname, safePath);
+
+  fs.stat(filePath, (err, stats) => {
+    if (err || !stats.isFile()) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('404 Not Found');
+      return;
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
+    res.writeHead(200, { 'Content-Type': contentType, ...extraHeaders });
+    const stream = fs.createReadStream(filePath);
+    stream.pipe(res);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
   let pathname = parsedUrl.pathname;
 
   // 1. PROXY API ENDPOINT KE BACKEND FASTAPI (PORT 8000)
@@ -42,7 +94,6 @@ const server = http.createServer((req, res) => {
         status: 'backend_offline',
         message: 'Backend Python (FastAPI) belum berjalan di port 8000.',
         hint: 'Jalankan perintah: .venv/Scripts/python.exe backend.py',
-        db_file: 'surat_database.db',
         error: err.message
       }));
     });
@@ -51,32 +102,59 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  // 2. STATIC FILE SERVER
-  if (pathname === '/') pathname = '/index.html';
+  // 2. BLOKIR AKSES LANGSUNG KE FILE SENSITIF SERVER & DATABASE
+  if (SENSITIVE_FILES.has(pathname.toLowerCase())) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('403 Forbidden');
+    return;
+  }
 
-  const safePath = path.normalize(pathname).replace(/^(\.\.[\/\\])+/, '');
-  const filePath = path.join(__dirname, safePath);
+  // 3. PROTEKSI RUTE ADMIN (SERVER-SIDE SESSION MIDDLEWARE)
+  if (pathname === '/admin.html') {
+    res.writeHead(302, { Location: '/admin' });
+    res.end();
+    return;
+  }
 
-  fs.stat(filePath, (err, stats) => {
-    if (err || !stats.isFile()) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('404 Not Found');
+  if (pathname === '/admin-login.html') {
+    res.writeHead(302, { Location: '/admin/login' });
+    res.end();
+    return;
+  }
+
+  if (pathname === '/admin/login' || pathname === '/admin/login/') {
+    const isAdmin = await verifyAdminSession(req);
+    if (isAdmin) {
+      res.writeHead(302, { Location: '/admin', 'Cache-Control': 'no-store' });
+      res.end();
       return;
     }
+    serveStaticFile(res, '/admin-login.html', { 'Cache-Control': 'no-store' });
+    return;
+  }
 
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+  if (pathname === '/admin' || pathname === '/admin/') {
+    const isAdmin = await verifyAdminSession(req);
+    if (!isAdmin) {
+      res.writeHead(302, { Location: '/admin/login', 'Cache-Control': 'no-store' });
+      res.end();
+      return;
+    }
+    serveStaticFile(res, '/admin.html', { 'Cache-Control': 'no-store' });
+    return;
+  }
 
-    res.writeHead(200, { 'Content-Type': contentType });
-    const stream = fs.createReadStream(filePath);
-    stream.pipe(res);
-  });
+  // 4. STATIC FILE SERVER HALAMAN PUBLIK
+  if (pathname === '/') pathname = '/index.html';
+  serveStaticFile(res, pathname);
 });
 
 server.listen(PORT, () => {
   console.log(`=======================================================`);
   console.log(`DocuValid-AI Web Server berjalan di http://localhost:${PORT}`);
+  console.log(`Halaman Uji Publik : http://localhost:${PORT}/`);
+  console.log(`Halaman Login Admin: http://localhost:${PORT}/admin/login`);
+  console.log(`Dashboard Admin    : http://localhost:${PORT}/admin`);
   console.log(`API Proxy aktif meneruskan /api/* ke http://127.0.0.1:${BACKEND_PORT}`);
-  console.log(`Database: SQLite 3 (surat_database.db)`);
   console.log(`=======================================================`);
 });

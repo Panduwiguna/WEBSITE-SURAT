@@ -424,7 +424,7 @@ document.addEventListener('DOMContentLoaded', () => {
         resolution: matchedRef ? '800x1130 (Profil PDF)' : 'Mode Struktural PDF',
         confidence: matchedRef ? '98.5% (Profil PDF)' : 'Menunggu OCR / PNG'
       });
-      processDocument('uploaded');
+      processDocument('uploaded').then(() => submitPublicAudit());
       showToast(
         matchedRef
           ? `PDF "${file.name}" dimuat dengan profil acuan ${matchedRef.tabLabel}.`
@@ -449,7 +449,7 @@ document.addEventListener('DOMContentLoaded', () => {
           resolution: `${img.naturalWidth}x${img.naturalHeight} px`,
           confidence: 'Visual Scan (Kanvas Aktif)'
         });
-        processDocument('uploaded');
+        processDocument('uploaded').then(() => submitPublicAudit());
         showToast(`Gambar "${file.name}" berhasil dimuat ke kanvas inspektor.`);
       };
       img.src = evt.target.result;
@@ -471,7 +471,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (navInspectorBtn) {
     navInspectorBtn.addEventListener('click', () => {
-      [reportModal, capstoneModal, editorModal, document.getElementById('databaseModal')]
+      [
+        reportModal,
+        capstoneModal,
+        editorModal,
+        document.getElementById('databaseModal'),
+        document.getElementById('profileModal'),
+        document.getElementById('auditDetailModal')
+      ]
         .filter(Boolean)
         .forEach((m) => m.classList.remove('active'));
       setActiveNav('navInspectorBtn');
@@ -533,168 +540,230 @@ document.addEventListener('DOMContentLoaded', () => {
 
     editorModal.classList.remove('active');
     setActiveNav('navInspectorBtn');
-    processDocument('custom');
+    processDocument('custom').then(() => submitPublicAudit());
   });
 
   // =========================================================================
-  // INTEGRASI DATABASE & RIWAYAT AUDIT (SQLITE 3)
+  // PENCATATAN HASIL UJI PUBLIK (WRITE-ONLY KE ANTREAN ADMIN) & SINKRON ATURAN
+  // =========================================================================
+  async function syncActiveRulePresets() {
+    try {
+      const res = await fetch('/api/rules/active');
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.status !== 'success' || !Array.isArray(json.data) || !presetSelect) return;
+
+      const currentVal = presetSelect.value;
+      presetSelect.innerHTML = '';
+      json.data.forEach((tpl) => {
+        const opt = document.createElement('option');
+        opt.value = tpl.id;
+        opt.textContent = `Template: ${tpl.nama_instansi}`;
+        presetSelect.appendChild(opt);
+
+        if (window.RULE_PRESETS) {
+          const existing = window.RULE_PRESETS[tpl.id] || {};
+          let compiledRegex = existing.nomor_regex;
+          try {
+            compiledRegex = new RegExp(tpl.pattern_nomor);
+          } catch (_) {}
+          window.RULE_PRESETS[tpl.id] = {
+            name: tpl.nama_instansi,
+            org_level: existing.org_level || tpl.deskripsi || 'Standar Organisasi Kampus',
+            kop_required_keywords: existing.kop_required_keywords || ['UNIVERSITAS'],
+            nomor_regex: compiledRegex,
+            nomor_example: existing.nomor_example || '045/BEM-U/UND/X/2026',
+            require_stamp: tpl.wajib_stempel,
+            min_signatures: tpl.min_tanda_tangan,
+            puebi_strict: existing.puebi_strict !== undefined ? existing.puebi_strict : true
+          };
+        }
+      });
+
+      if (Array.from(presetSelect.options).some(o => o.value === currentVal)) {
+        presetSelect.value = currentVal;
+      }
+    } catch (_) {
+      // Tetap gunakan preset bawaan js/rules-engine.js jika backend offline
+    }
+  }
+
+  function getAuthHeadersSafe() {
+    return window.docuAuth ? window.docuAuth.getAuthHeaders() : {};
+  }
+
+  function getCurrentUserSafe() {
+    return window.docuAuth ? window.docuAuth.getCurrentUser() : null;
+  }
+
+  async function submitPublicAudit(showConfirmToast = false) {
+    const doc = renderer.currentCase;
+    const res = currentEvaluation;
+    if (!doc || !res) return;
+
+    const user = getCurrentUserSafe();
+    const payload = {
+      nomor_surat: doc.extracted?.nomor_surat || '-',
+      judul_perihal: doc.extracted?.hal || doc.name || 'Uji Surat',
+      pengirim_instansi: (user && user.institusi) || doc.orgBadge || 'Universitas Nusa Putra',
+      kategori_template: res.presetUsed || 'bem_univ',
+      skor_kelayakan: res.score,
+      status_kelayakan: res.statusLabel,
+      nama_file: `${(doc.name || 'dokumen').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.pdf`,
+      ukuran_file_kb: 220.5,
+      resolusi_dokumen: doc.resolution || '800x1130',
+      latency_ms: 284,
+      ocr_confidence: 98.9,
+      kop_valid: !(res.issues || []).some(i => i.bboxId === 'bbox-kop' && i.severity === 'error'),
+      nomor_valid: !(res.issues || []).some(i => i.bboxId === 'bbox-meta' && i.severity === 'error'),
+      tanggal_valid: !(res.issues || []).some(i => i.bboxId === 'bbox-tanggal' && i.severity === 'error'),
+      ttd_valid: !(res.issues || []).some(i => i.bboxId === 'bbox-ttd' && i.severity === 'error'),
+      stempel_valid: doc.extracted?.has_official_stamp !== false,
+      ejaan_valid: !(res.issues || []).some(i => i.bboxId === 'bbox-isi' && i.severity === 'error'),
+      findings: (res.issues || []).map(i => ({
+        komponen: i.category || 'umum',
+        severity: i.severity === 'error' ? 'danger' : (i.severity === 'warning' ? 'warning' : (i.severity === 'success' ? 'pass' : 'info')),
+        pesan_temuan: i.title,
+        penjelasan: i.desc,
+        saran_baku: i.autofix || ''
+      }))
+    };
+
+    try {
+      const r = await fetch('/api/audit/submit', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getAuthHeadersSafe()
+        },
+        body: JSON.stringify(payload)
+      });
+      if (r.ok && showConfirmToast) {
+        const json = await r.json().catch(() => ({}));
+        showToast(`Hasil audit tersimpan di riwayat (ID #${json.surat_id || '-'}).`);
+      } else if (!r.ok && showConfirmToast) {
+        showToast('Gagal menyimpan hasil audit ke database.');
+      }
+    } catch (_) {
+      if (showConfirmToast) {
+        showToast('Server backend belum terjangkau saat menyimpan riwayat.');
+      }
+    }
+  }
+
+  // =========================================================================
+  // RIWAYAT AUDIT PENGGUNA & ANTREAN VERIFIKATOR/ADMIN (ROLE-AWARE)
   // =========================================================================
   const databaseModal = document.getElementById('databaseModal');
+  const auditDetailModal = document.getElementById('auditDetailModal');
   const databaseBtn = document.getElementById('databaseBtn');
   const saveToDbBtn = document.getElementById('saveToDbBtn');
   const dbRefreshBtn = document.getElementById('dbRefreshBtn');
   const dbFilterStatus = document.getElementById('dbFilterStatus');
   const dbSearchInput = document.getElementById('dbSearchInput');
-
   let dbCachedRecords = [];
 
-  // Data default jika backend offline (sesuai seed database awal)
-  const defaultDbSeed = [
-    {
-      id: 1,
-      uuid: "9FA1-2026-VAL-001",
-      nomor_surat: "045/BEM-UNIV/UND/X/2026",
-      judul_perihal: "Undangan Rapat Koordinasi Wilayah",
-      pengirim_instansi: "BEM Universitas",
-      kategori_template: "BEM Universitas (Baku 2026)",
-      skor_kelayakan: 96,
-      status_kelayakan: "Lolos Validasi",
-      nama_file: "surat_undangan_resmi_bem.pdf",
-      created_at: "2026-10-27 10:00:00",
-      case_key: "case1"
-    },
-    {
-      id: 2,
-      uuid: "9FA2-2026-VAL-002",
-      nomor_surat: "021/BEM-FT/PINJAM/2026",
-      judul_perihal: "Permohonan Peminjaman Aula Gedung",
-      pengirim_instansi: "BEM Fakultas Teknik",
-      kategori_template: "BEM Fakultas Teknik",
-      skor_kelayakan: 68,
-      status_kelayakan: "Perlu Revisi",
-      nama_file: "surat_peminjaman_aula.pdf",
-      created_at: "2026-10-27 09:30:00",
-      case_key: "case2"
-    },
-    {
-      id: 3,
-      uuid: "9FA3-2026-VAL-003",
-      nomor_surat: "005/SPONSOR-EVENT",
-      judul_perihal: "Permohonan Dana Kerjasama",
-      pengirim_instansi: "Panitia Dies Natalis",
-      kategori_template: "BEM Universitas",
-      skor_kelayakan: 42,
-      status_kelayakan: "Cacat / Ditolak",
-      nama_file: "surat_pengajuan_sponsor.pdf",
-      created_at: "2026-10-27 08:45:00",
-      case_key: "case3"
+  function updateDatabaseModalHeader(user) {
+    const titleEl = document.getElementById('dbModalTitle');
+    const subEl = document.getElementById('dbModalSubtitle');
+    if (!titleEl || !subEl || !user) return;
+    if (user.is_verifikator) {
+      titleEl.textContent = 'Antrean & Arsip Audit BEM';
+      subEl.innerHTML = `Mode <strong>${escapeHtml(user.role_label)}</strong> • Menampilkan seluruh arsip pengajuan (${escapeHtml(user.email)})`;
+    } else {
+      titleEl.textContent = 'Riwayat Audit Surat Saya';
+      subEl.innerHTML = `Mode <strong>Pengaju</strong> • Menampilkan riwayat milik <code>${escapeHtml(user.email)}</code>`;
     }
-  ];
+  }
 
-  // Buka Modal Database
   if (databaseBtn) {
     databaseBtn.addEventListener('click', () => {
+      const user = getCurrentUserSafe();
+      if (!user) {
+        showToast('Silakan masuk dengan email @nusaputra.ac.id terlebih dahulu.');
+        if (window.docuAuth) window.docuAuth.openAuthScreen('login');
+        return;
+      }
       setActiveNav('databaseBtn');
+      updateDatabaseModalHeader(user);
       databaseModal.classList.add('active');
       loadDatabaseData();
     });
   }
 
-  // Muat data dari Backend API atau Fallback Lokal
   async function loadDatabaseData() {
     const statusLabel = document.getElementById('dbConnectionStatus');
+    const tbody = document.getElementById('dbTableBody');
+    const user = getCurrentUserSafe();
+    if (!user) return;
+
+    updateDatabaseModalHeader(user);
+    const historyUrl = user.is_verifikator ? '/api/database/history' : '/api/database/my-history';
+    const statsUrl = user.is_verifikator ? '/api/database/stats' : '/api/database/my-stats';
+
     try {
-      const res = await fetch('/api/database/history');
+      const res = await fetch(historyUrl, {
+        credentials: 'same-origin',
+        headers: getAuthHeadersSafe()
+      });
+      if (res.status === 401) {
+        databaseModal.classList.remove('active');
+        if (window.docuAuth) window.docuAuth.openAuthScreen('login');
+        return;
+      }
       if (res.ok) {
         const json = await res.json();
-        if (json.status === 'success' && Array.isArray(json.data)) {
-          dbCachedRecords = json.data;
+        dbCachedRecords = json.data || [];
+        if (statusLabel) {
           statusLabel.innerHTML = `
             <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981;"></span>
             Terkoneksi ke Backend &amp; SQLite 3 (<code>surat_database.db</code>)
           `;
-          await loadDatabaseStats();
-          renderDatabaseTable(dbCachedRecords);
-          return;
         }
+        try {
+          const sRes = await fetch(statsUrl, { credentials: 'same-origin', headers: getAuthHeadersSafe() });
+          if (sRes.ok) {
+            const sJson = await sRes.json();
+            const s = sJson.data || {};
+            document.getElementById('dbStatTotal').textContent = s.total_surat_diaudit || 0;
+            document.getElementById('dbStatPass').textContent = s.total_lolos || 0;
+            document.getElementById('dbStatWarn').textContent = s.total_revisi || 0;
+            document.getElementById('dbStatFail').textContent = s.total_ditolak || 0;
+            document.getElementById('dbStatAvgScore').textContent = `${s.rata_rata_skor || 0}%`;
+            document.getElementById('dbStatPassRate').textContent = `${s.pass_rate_percentage || 0}%`;
+          }
+        } catch (_) {}
+        renderDatabaseTable(dbCachedRecords);
+        return;
       }
-      throw new Error('API offline');
-    } catch (err) {
-      // Fallback ke data lokal tersimpan / default seed
-      const saved = localStorage.getItem('docuvalid_db_records');
-      dbCachedRecords = saved ? JSON.parse(saved) : [...defaultDbSeed];
-      statusLabel.innerHTML = `
-        <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#f59e0b;"></span>
-        Mode Standalone • Database SQLite 3 (<code>surat_database.db</code> siap di-sync)
-      `;
-      updateLocalStats();
-      renderDatabaseTable(dbCachedRecords);
+      throw new Error('Failed');
+    } catch (_) {
+      if (statusLabel) {
+        statusLabel.innerHTML = `
+          <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#ef4444;"></span>
+          Backend API belum aktif di port 8000
+        `;
+      }
+      if (tbody) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:1.5rem; color:#fca5a5;">Tidak dapat memuat riwayat dari backend.</td></tr>`;
+      }
     }
   }
 
-  // Ambil Statistik dari API
-  async function loadDatabaseStats() {
-    try {
-      const res = await fetch('/api/database/stats');
-      if (res.ok) {
-        const json = await res.json();
-        if (json.status === 'success') {
-          const s = json.data;
-          document.getElementById('dbStatTotal').textContent = s.total_surat_diaudit || 0;
-          document.getElementById('dbStatPass').textContent = s.total_lolos || 0;
-          document.getElementById('dbStatWarn').textContent = s.total_revisi || 0;
-          document.getElementById('dbStatFail').textContent = s.total_ditolak || 0;
-          document.getElementById('dbStatAvgScore').textContent = `${s.rata_rata_skor || 0}%`;
-          document.getElementById('dbStatPassRate').textContent = `${s.pass_rate_percentage || 0}%`;
-          return;
-        }
-      }
-    } catch (e) {
-      updateLocalStats();
-    }
-  }
-
-  // Hitung Statistik dari Data Lokal jika offline
-  function updateLocalStats() {
-    const total = dbCachedRecords.length;
-    const pass = dbCachedRecords.filter(r => r.status_kelayakan === 'Lolos Validasi').length;
-    const warn = dbCachedRecords.filter(r => r.status_kelayakan === 'Perlu Revisi').length;
-    const fail = dbCachedRecords.filter(r => r.status_kelayakan === 'Cacat / Ditolak').length;
-    const sumScore = dbCachedRecords.reduce((acc, r) => acc + (parseInt(r.skor_kelayakan) || 0), 0);
-    const avgScore = total > 0 ? (sumScore / total).toFixed(1) : 0;
-    const passRate = total > 0 ? ((pass / total) * 100).toFixed(1) : 0;
-
-    document.getElementById('dbStatTotal').textContent = total;
-    document.getElementById('dbStatPass').textContent = pass;
-    document.getElementById('dbStatWarn').textContent = warn;
-    document.getElementById('dbStatFail').textContent = fail;
-    document.getElementById('dbStatAvgScore').textContent = `${avgScore}%`;
-    document.getElementById('dbStatPassRate').textContent = `${passRate}%`;
-  }
-
-  // Render Tabel Riwayat Database
   function renderDatabaseTable(records) {
     const tbody = document.getElementById('dbTableBody');
     if (!tbody) return;
-
     const filter = dbFilterStatus ? dbFilterStatus.value : 'ALL';
     const query = dbSearchInput ? dbSearchInput.value.toLowerCase().trim() : '';
 
     const filtered = records.filter(item => {
       const matchFilter = (filter === 'ALL') || (item.status_kelayakan === filter);
-      const strToSearch = `${item.nomor_surat || ''} ${item.judul_perihal || ''} ${item.pengirim_instansi || ''}`.toLowerCase();
-      const matchQuery = !query || strToSearch.includes(query);
-      return matchFilter && matchQuery;
+      const str = `${item.nomor_surat || ''} ${item.judul_perihal || ''} ${item.pengirim_instansi || ''} ${item.nama_pengunggah || ''}`.toLowerCase();
+      return matchFilter && (!query || str.includes(query));
     });
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `
-        <tr>
-          <td colspan="8" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
-            Tidak ada dokumen yang cocok dengan filter pencarian.
-          </td>
-        </tr>
-      `;
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; padding:1.5rem; color:var(--text-muted);">Belum ada riwayat audit surat.</td></tr>`;
       return;
     }
 
@@ -703,118 +772,198 @@ document.addEventListener('DOMContentLoaded', () => {
       if (row.status_kelayakan === 'Perlu Revisi') badgeCls = 'warn';
       else if (row.status_kelayakan === 'Cacat / Ditolak') badgeCls = 'fail';
 
+      const prodiTag = row.kode_prodi && row.angkatan
+        ? `<span class="meta-chip" style="margin-left:0.25rem;">${escapeHtml(row.kode_prodi)} ${escapeHtml(row.angkatan)}</span>`
+        : '';
+      const uploaderInfo = row.nama_pengunggah
+        ? `${escapeHtml(row.nama_pengunggah)}${prodiTag}`
+        : escapeHtml(row.pengirim_instansi || '-');
+
       return `
         <tr>
           <td><code style="font-weight:bold; color:#a5b4fc;">#${row.id}</code></td>
-          <td style="font-family:var(--font-mono); font-size:0.75rem; color:var(--text-primary);">${escapeHtml(row.nomor_surat || '-')}</td>
+          <td style="font-family:var(--font-mono); font-size:0.74rem; color:var(--text-primary);">${escapeHtml(row.nomor_surat || '-')}</td>
           <td>
             <div style="font-weight:600; color:var(--text-primary);">${escapeHtml(row.judul_perihal || 'Dokumen Surat')}</div>
-            <div style="font-size:0.7rem; color:var(--text-muted);">${escapeHtml(row.pengirim_instansi || '-')}</div>
+            <div style="font-size:0.7rem; color:var(--text-muted); margin-top:2px;">${uploaderInfo}</div>
           </td>
           <td><span style="font-size:0.74rem;">${escapeHtml(row.nama_template || row.kategori_template || 'BEM Univ')}</span></td>
           <td style="text-align:center; font-weight:bold; color:var(--text-primary);">${row.skor_kelayakan}%</td>
-          <td style="text-align:center;"><span class="db-badge ${badgeCls}">${escapeHtml(row.status_kelayakan)}</span></td>
-          <td style="font-size:0.72rem; color:var(--text-muted);">${row.created_at || '-'}</td>
           <td style="text-align:center;">
-            <button class="db-action-btn load-db-doc" data-id="${row.id}" data-case="${row.case_key || 'case1'}" title="Tampilkan dokumen ini di layar kerja">
-              Buka
-            </button>
+            <span class="db-badge ${badgeCls}">${escapeHtml(row.status_kelayakan)}</span>
+            <div><span class="revisi-pill">${escapeHtml(row.status_revisi || 'Menunggu Review')}</span></div>
+          </td>
+          <td style="font-size:0.72rem; color:var(--text-muted);">${escapeHtml(row.created_at || '-')}</td>
+          <td style="text-align:center;">
+            <div class="db-action-group">
+              <button class="db-action-btn open-detail-doc" data-id="${row.id}">Detail</button>
+              <button class="db-action-btn danger delete-db-doc" data-id="${row.id}">Hapus</button>
+            </div>
           </td>
         </tr>
       `;
     }).join('');
 
-    // Event listener tombol "Buka" di tabel database
-    tbody.querySelectorAll('.load-db-doc').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const caseKey = e.currentTarget.getAttribute('data-case');
-        databaseModal.classList.remove('active');
-        setActiveNav('navInspectorBtn');
-        if (caseKey && ['case1', 'case2', 'case3'].includes(caseKey)) {
-          document.querySelectorAll('.case-btn').forEach(b => {
-            b.classList.toggle('active', b.getAttribute('data-case') === caseKey);
-          });
-          processDocument(caseKey);
-          showToast(`Dokumen arsip #${e.currentTarget.getAttribute('data-id')} berhasil dimuat ke layar!`);
+    tbody.querySelectorAll('.open-detail-doc').forEach(btn => {
+      btn.addEventListener('click', () => openAuditDetailModal(parseInt(btn.getAttribute('data-id'), 10)));
+    });
+
+    tbody.querySelectorAll('.delete-db-doc').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = parseInt(btn.getAttribute('data-id'), 10);
+        if (!window.confirm(`Hapus catatan audit #${id}?`)) return;
+        const user = getCurrentUserSafe();
+        const delUrl = (user && user.is_verifikator) ? `/api/database/history/${id}` : `/api/database/my-history/${id}`;
+        const r = await fetch(delUrl, { method: 'DELETE', credentials: 'same-origin', headers: getAuthHeadersSafe() });
+        if (r.ok) {
+          showToast(`Catatan audit #${id} dihapus.`);
+          loadDatabaseData();
         } else {
-          showToast(`Dokumen arsip #${e.currentTarget.getAttribute('data-id')} dibuka.`);
+          const err = await r.json().catch(() => ({}));
+          showToast(err.detail || 'Gagal menghapus catatan.');
         }
       });
     });
   }
 
-  // Filter & Search events
-  if (dbFilterStatus) {
-    dbFilterStatus.addEventListener('change', () => renderDatabaseTable(dbCachedRecords));
-  }
-  if (dbSearchInput) {
-    dbSearchInput.addEventListener('input', () => renderDatabaseTable(dbCachedRecords));
-  }
-  if (dbRefreshBtn) {
-    dbRefreshBtn.addEventListener('click', () => loadDatabaseData());
-  }
+  async function openAuditDetailModal(suratId) {
+    const body = document.getElementById('auditDetailBody');
+    const titleEl = document.getElementById('detailModalTitle');
+    const subEl = document.getElementById('detailModalSub');
+    const user = getCurrentUserSafe();
+    if (!auditDetailModal || !body || !user) return;
 
-  // Simpan Hasil Audit Saat Ini ke Database
-  if (saveToDbBtn) {
-    saveToDbBtn.addEventListener('click', async () => {
-      const doc = renderer.currentCase;
-      const res = currentEvaluation;
-      if (!doc || !res) return;
+    body.innerHTML = '<div style="padding:1.5rem; text-align:center; color:var(--text-muted);">Memuat detail audit...</div>';
+    auditDetailModal.classList.add('active');
 
-      const payload = {
-        nomor_surat: doc.extracted?.nomor_surat || "045/BEM-UNIV/UND/X/2026",
-        judul_perihal: doc.name || "Surat Administrasi BEM",
-        pengirim_instansi: "BEM Universitas",
-        kategori_template: res.presetUsed || "bem_univ",
-        skor_kelayakan: res.score,
-        status_kelayakan: res.statusLabel,
-        nama_file: `${(doc.name || 'dokumen').toLowerCase().replace(/\s+/g, '_')}.pdf`,
-        ukuran_file_kb: 220.5,
-        resolusi_dokumen: "800x1130",
-        latency_ms: 284,
-        ocr_confidence: 98.9,
-        findings: (res.issues || []).map(i => ({
-          komponen: i.category || "umum",
-          severity: i.severity === 'error' ? 'danger' : (i.severity === 'warning' ? 'warning' : 'info'),
-          pesan_temuan: i.title,
-          penjelasan: i.desc,
-          saran_baku: i.autofix || ""
-        }))
-      };
-
-      try {
-        const response = await fetch('/api/database/save', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        if (response.ok) {
-          showToast(`✅ Berhasil tersimpan di Database SQLite (ID Baru Terbuat)!`);
-          return;
-        }
-      } catch (err) {
-        // Fallback local save jika backend belum running
+    const detailUrl = user.is_verifikator ? `/api/database/history/${suratId}` : `/api/database/my-history/${suratId}`;
+    try {
+      const res = await fetch(detailUrl, { credentials: 'same-origin', headers: getAuthHeadersSafe() });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        body.innerHTML = `<div class="auth-alert error">${escapeHtml(err.detail || 'Gagal memuat detail.')}</div>`;
+        return;
       }
+      const { data: item } = await res.json();
+      if (titleEl) titleEl.textContent = `Audit #${item.id} • ${item.judul_perihal || 'Dokumen Surat'}`;
+      if (subEl) subEl.textContent = `UUID: ${item.uuid} • File: ${item.nama_file} • Waktu: ${item.created_at}`;
 
-      // Simpan lokal sebagai fallback
-      const newRecord = {
-        id: dbCachedRecords.length + 1,
-        uuid: `VAL-${Date.now().toString(36).toUpperCase()}`,
-        nomor_surat: payload.nomor_surat,
-        judul_perihal: payload.judul_perihal,
-        pengirim_instansi: payload.pengirim_instansi,
-        kategori_template: payload.kategori_template,
-        skor_kelayakan: payload.skor_kelayakan,
-        status_kelayakan: payload.status_kelayakan,
-        nama_file: payload.nama_file,
-        created_at: new Date().toISOString().replace('T', ' ').substring(0, 19),
-        case_key: currentCaseKey
-      };
-      dbCachedRecords.unshift(newRecord);
-      localStorage.setItem('docuvalid_db_records', JSON.stringify(dbCachedRecords));
-      showToast(`✅ Hasil audit berhasil disimpan ke Database SQLite (surat_database.db)!`);
+      const findings = Array.isArray(item.findings) ? item.findings : [];
+      const findingsHtml = findings.length === 0
+        ? '<div style="color:var(--text-muted); font-size:0.8rem;">Tidak ada rincian temuan.</div>'
+        : findings.map(f => `
+          <div class="detail-finding-item ${escapeHtml(f.severity || 'info')}">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
+              <strong style="color:var(--text-primary);">${escapeHtml(f.pesan_temuan)}</strong>
+              <span class="meta-chip">${escapeHtml(String(f.komponen || 'umum').toUpperCase())} • ${escapeHtml(String(f.severity || 'info').toUpperCase())}</span>
+            </div>
+            ${f.penjelasan ? `<div style="color:var(--text-secondary); margin-bottom:0.25rem;">${escapeHtml(f.penjelasan)}</div>` : ''}
+            ${f.saran_baku ? `<div style="font-family:var(--font-mono); font-size:0.72rem; color:#bbf7d0;">Saran: ${escapeHtml(f.saran_baku)}</div>` : ''}
+          </div>
+        `).join('');
+
+      const reviewHtml = user.is_verifikator
+        ? `
+          <div class="verifier-panel">
+            <h4 class="detail-section-title" style="margin-top:0;">Panel Verifikator / Admin BEM</h4>
+            <div class="auth-field-row" style="margin-bottom:0.75rem;">
+              <div class="auth-field">
+                <label for="revStatusKelayakan">Status Kelayakan</label>
+                <select id="revStatusKelayakan" class="auth-input">
+                  <option value="Lolos Validasi" ${item.status_kelayakan === 'Lolos Validasi' ? 'selected' : ''}>Lolos Validasi</option>
+                  <option value="Perlu Revisi" ${item.status_kelayakan === 'Perlu Revisi' ? 'selected' : ''}>Perlu Revisi</option>
+                  <option value="Cacat / Ditolak" ${item.status_kelayakan === 'Cacat / Ditolak' ? 'selected' : ''}>Cacat / Ditolak</option>
+                </select>
+              </div>
+              <div class="auth-field">
+                <label for="revStatusRevisi">Status Revisi</label>
+                <select id="revStatusRevisi" class="auth-input">
+                  <option value="Menunggu Review" ${item.status_revisi === 'Menunggu Review' ? 'selected' : ''}>Menunggu Review</option>
+                  <option value="Disetujui" ${item.status_revisi === 'Disetujui' ? 'selected' : ''}>Disetujui</option>
+                  <option value="Perlu Revisi" ${item.status_revisi === 'Perlu Revisi' ? 'selected' : ''}>Perlu Revisi</option>
+                  <option value="Ditolak" ${item.status_revisi === 'Ditolak' ? 'selected' : ''}>Ditolak</option>
+                </select>
+              </div>
+            </div>
+            <div class="auth-field" style="margin-bottom:0.85rem;">
+              <label for="revCatatanInput">Catatan Revisi</label>
+              <textarea id="revCatatanInput" rows="3" class="auth-input">${escapeHtml(item.catatan_verifikator || '')}</textarea>
+            </div>
+            <button type="button" id="saveReviewBtn" class="btn-primary">Simpan Keputusan Verifikasi</button>
+          </div>
+        `
+        : `
+          <div class="verifier-panel">
+            <h4 class="detail-section-title" style="margin-top:0;">Status &amp; Catatan Verifikator BEM</h4>
+            <div style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:0.4rem;">
+              <strong>Status Revisi:</strong> <span class="revisi-pill">${escapeHtml(item.status_revisi || 'Menunggu Review')}</span>
+            </div>
+            <div style="font-size:0.82rem; color:var(--text-primary); padding:0.6rem 0.75rem; background:rgba(0,0,0,0.35); border-radius:var(--radius-sm); border:1px solid var(--border-subtle);">
+              ${item.catatan_verifikator ? escapeHtml(item.catatan_verifikator) : '<span style="color:var(--text-muted);">Belum ada catatan revisi dari verifikator.</span>'}
+            </div>
+          </div>
+        `;
+
+      body.innerHTML = `
+        <div class="detail-summary-grid">
+          <div class="profile-stat-box"><div class="lbl">Nomor Surat</div><div class="val" style="font-family:var(--font-mono); font-size:0.78rem;">${escapeHtml(item.nomor_surat || '-')}</div></div>
+          <div class="profile-stat-box"><div class="lbl">Skor &amp; Kelayakan</div><div class="val">${item.skor_kelayakan}% • ${escapeHtml(item.status_kelayakan)}</div></div>
+          <div class="profile-stat-box"><div class="lbl">Pengaju</div><div class="val" style="font-size:0.78rem;">${escapeHtml(item.nama_pengunggah || item.pengirim_instansi || '-')}</div></div>
+        </div>
+        <h4 class="detail-section-title">Daftar Temuan Masalah (${findings.length})</h4>
+        <div class="detail-findings-list">${findingsHtml}</div>
+        ${reviewHtml}
+      `;
+
+      const saveReviewBtn = document.getElementById('saveReviewBtn');
+      if (saveReviewBtn) {
+        saveReviewBtn.addEventListener('click', async () => {
+          const patchRes = await fetch(`/api/database/history/${suratId}/review`, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', ...getAuthHeadersSafe() },
+            body: JSON.stringify({
+              status_kelayakan: document.getElementById('revStatusKelayakan').value,
+              status_revisi: document.getElementById('revStatusRevisi').value,
+              catatan_verifikator: document.getElementById('revCatatanInput').value
+            })
+          });
+          if (patchRes.ok) {
+            showToast(`Keputusan verifikasi #${suratId} disimpan.`);
+            auditDetailModal.classList.remove('active');
+            loadDatabaseData();
+          } else {
+            const err = await patchRes.json().catch(() => ({}));
+            showToast(err.detail || 'Gagal menyimpan verifikasi.');
+          }
+        });
+      }
+    } catch (_) {
+      body.innerHTML = '<div class="auth-alert error">Gagal terhubung ke server backend.</div>';
+    }
+  }
+
+  if (dbFilterStatus) dbFilterStatus.addEventListener('change', () => renderDatabaseTable(dbCachedRecords));
+  if (dbSearchInput) dbSearchInput.addEventListener('input', () => renderDatabaseTable(dbCachedRecords));
+  if (dbRefreshBtn) dbRefreshBtn.addEventListener('click', () => loadDatabaseData());
+  if (saveToDbBtn) {
+    saveToDbBtn.addEventListener('click', () => {
+      if (!getCurrentUserSafe()) {
+        showToast('Silakan masuk dengan email @nusaputra.ac.id untuk menyimpan riwayat.');
+        if (window.docuAuth) window.docuAuth.openAuthScreen('login');
+        return;
+      }
+      submitPublicAudit(true);
     });
   }
+
+  window.addEventListener('docuvalid:auth-changed', (e) => {
+    const user = e.detail ? e.detail.user : null;
+    if (databaseModal && databaseModal.classList.contains('active')) {
+      if (user) loadDatabaseData();
+      else databaseModal.classList.remove('active');
+    }
+  });
 
   // Notifikasi Toast
   function showToast(message) {
@@ -836,6 +985,7 @@ document.addEventListener('DOMContentLoaded', () => {
       setTimeout(() => toast.remove(), 400);
     }, 3200);
   }
+  window.showDocuToast = showToast;
 
   // Tutup semua modal
   document.querySelectorAll('.close-modal').forEach(btn => {
@@ -844,6 +994,9 @@ document.addEventListener('DOMContentLoaded', () => {
       capstoneModal.classList.remove('active');
       editorModal.classList.remove('active');
       if (databaseModal) databaseModal.classList.remove('active');
+      const profileModal = document.getElementById('profileModal');
+      if (profileModal) profileModal.classList.remove('active');
+      if (auditDetailModal) auditDetailModal.classList.remove('active');
       setActiveNav('navInspectorBtn');
     });
   });
@@ -890,7 +1043,9 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Jalankan inisialisasi awal dengan Kasus 1
-  processDocument('case1');
+  // Jalankan inisialisasi awal dengan Kasus 1 dan sinkronkan preset aturan aktif
+  syncActiveRulePresets().finally(() => {
+    processDocument('case1');
+  });
 });
 

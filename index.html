@@ -54,7 +54,7 @@
       <nav class="nav-links" aria-label="Navigasi Utama">
         <button type="button" id="navInspectorBtn" class="nav-link active">Inspektor</button>
         <button type="button" id="databaseBtn" class="nav-link"
-          title="Buka Database & Riwayat Arsip Surat (SQLite)">Database Arsip (SQLite)</button>
+          title="Lihat Riwayat Audit Surat (SQLite)">Riwayat Audit</button>
         <button type="button" id="capstoneInfoBtn" class="nav-link" title="Lihat Arsitektur, FURPS & WBS">Info
           Proyek</button>
       </nav>
@@ -84,6 +84,13 @@
           Unggah Dokumen (Foto/Scan)
         </button>
         <input type="file" id="fileInput" accept=".pdf,image/png,image/jpeg" style="display:none;">
+
+        <!-- Header Profil Pengguna & Autentikasi -->
+        <div id="userProfileArea" class="user-profile-area">
+          <button type="button" id="openAuthBtn" class="btn-auth-trigger">
+            Masuk / Daftar
+          </button>
+        </div>
       </div>
     </header>
 
@@ -371,7 +378,7 @@
               <polyline points="17 21 17 13 7 13 7 21"></polyline>
               <polyline points="7 3 7 8 15 8"></polyline>
             </svg>
-            Simpan ke Database
+            Simpan ke Riwayat
           </button>
           <button id="exportReportBtn" class="btn-primary" style="flex:1;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -605,14 +612,14 @@
     </div>
   </div>
 
-  <!-- ================= MODAL: DATABASE ARSIP & STATISTIK AUDIT (SQLITE) ================= -->
+  <!-- ================= MODAL: RIWAYAT AUDIT & STATISTIK (SQLITE) ================= -->
   <div class="modal-overlay" id="databaseModal">
     <div class="modal-container" style="max-width: 920px;">
       <div class="modal-header">
         <div>
-          <h3>Database Arsip & Rekapitulasi Validasi Surat</h3>
-          <span style="font-size:0.75rem; color:var(--text-muted);">
-            Engine: <strong>SQLite 3</strong> (<code>surat_database.db</code>) • Real-time Aggregation
+          <h3 id="dbModalTitle">Riwayat Audit Surat</h3>
+          <span id="dbModalSubtitle" style="font-size:0.75rem; color:var(--text-muted);">
+            Engine: <strong>SQLite 3</strong> (<code>surat_database.db</code>)
           </span>
         </div>
         <button class="close-btn close-modal" title="Tutup">
@@ -624,7 +631,6 @@
       </div>
 
       <div class="modal-body" style="padding: 1.25rem 1.5rem;">
-        <!-- Live KPI Cards -->
         <div class="db-stat-grid">
           <div class="db-stat-card">
             <div class="lbl">Total Diaudit</div>
@@ -652,7 +658,6 @@
           </div>
         </div>
 
-        <!-- Filter & Search Toolbar -->
         <div class="db-toolbar">
           <input type="text" id="dbSearchInput" class="db-search-input"
             placeholder="Cari nomor surat, perihal, atau instansi...">
@@ -662,30 +667,27 @@
             <option value="Perlu Revisi">Perlu Revisi</option>
             <option value="Cacat / Ditolak">Cacat / Ditolak</option>
           </select>
-          <button id="dbRefreshBtn" class="db-action-btn" title="Muat ulang data dari database">
-            🔄 Refresh
-          </button>
+          <button id="dbRefreshBtn" class="db-action-btn" title="Muat ulang data dari database">Refresh</button>
         </div>
 
-        <!-- Table of Records -->
         <div class="db-table-wrapper">
           <table class="db-table">
             <thead>
               <tr>
                 <th style="width:50px;">ID</th>
                 <th>Nomor Surat</th>
-                <th>Perihal & Instansi</th>
+                <th>Perihal &amp; Pengaju</th>
                 <th>Kategori Template</th>
                 <th style="text-align:center;">Skor</th>
-                <th style="text-align:center;">Status</th>
+                <th style="text-align:center;">Status &amp; Revisi</th>
                 <th>Waktu Audit</th>
-                <th style="text-align:center; width:90px;">Aksi</th>
+                <th style="text-align:center; width:135px;">Aksi</th>
               </tr>
             </thead>
             <tbody id="dbTableBody">
               <tr>
                 <td colspan="8" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
-                  Memuat rekaman arsip dari database SQLite...
+                  Memuat rekaman riwayat dari database SQLite...
                 </td>
               </tr>
             </tbody>
@@ -705,12 +707,208 @@
     </div>
   </div>
 
+  <!-- ================= HALAMAN / OVERLAY AUTENTIKASI (@nusaputra.ac.id) ================= -->
+  <section id="authScreen" class="auth-screen active" aria-label="Autentikasi Kampus Universitas Nusa Putra">
+    <div class="auth-shell">
+      <div class="auth-brand-pane">
+        <div class="auth-logo-row">
+          <img src="./Logo2.jpg" alt="Logo DocuValid Aja" class="auth-logo-img" />
+          <div>
+            <span class="auth-campus-tag">UNIVERSITAS NUSA PUTRA • BEM</span>
+            <h2>DOCUVALID AJA</h2>
+          </div>
+        </div>
+        <p class="auth-lead">
+          Sistem Inspeksi &amp; Audit Kelayakan Format Surat Resmi Berbasis Computer Vision, YOLOv8-DocLayNet, dan PaddleOCR.
+        </p>
+
+        <div class="auth-feature-list">
+          <div class="auth-feature-item">
+            <span class="auth-feature-dot"></span>
+            <div>
+              <strong>Validasi Email Resmi Kampus</strong>
+              <span>Akses eksklusif domain <code>@nusaputra.ac.id</code> dengan normalisasi &amp; proteksi ketat backend/database.</span>
+            </div>
+          </div>
+          <div class="auth-feature-item">
+            <span class="auth-feature-dot"></span>
+            <div>
+              <strong>Ekstraksi Metadata Otomatis</strong>
+              <span>Mendeteksi prodi &amp; angkatan dari format mahasiswa (contoh: <code>_ti25a</code>) maupun akun dosen/staf secara fleksibel.</span>
+            </div>
+          </div>
+          <div class="auth-feature-item">
+            <span class="auth-feature-dot"></span>
+            <div>
+              <strong>Keamanan Peran RBAC Ketat</strong>
+              <span>Seluruh pendaftaran baru berstatus <strong>Pengaju</strong>. Akses Verifikator &amp; Admin dikontrol ketat di sisi server.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="auth-demo-box">
+          <div class="auth-demo-title">Contoh Akun Demo Pengaju (@nusaputra.ac.id)</div>
+          <div class="auth-demo-actions">
+            <button type="button" class="auth-demo-btn" data-demo-email="ahmad.budi_ti25a@nusaputra.ac.id" data-demo-pass="DocuValid2026!">
+              <span class="demo-role-tag pengaju">Pengaju</span>
+              <span>ahmad.budi_ti25a@nusaputra.ac.id</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="auth-form-pane">
+        <div id="authConnectionBanner" class="auth-alert error" style="display:none; margin-bottom:1rem;"></div>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" id="authTabLogin" class="auth-tab-btn active" data-auth-tab="login">Masuk</button>
+          <button type="button" id="authTabRegister" class="auth-tab-btn" data-auth-tab="register">Daftar Akun</button>
+        </div>
+
+        <!-- FORM LOGIN -->
+        <form id="loginForm" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="loginEmail">Email Resmi Kampus</label>
+            <input type="email" id="loginEmail" class="auth-input" autocomplete="email"
+              placeholder="nama_ti25a@nusaputra.ac.id atau staf@nusaputra.ac.id" required>
+            <div id="loginEmailMetaPreview" class="auth-meta-preview neutral">
+              Wajib menggunakan domain <code>@nusaputra.ac.id</code>
+            </div>
+          </div>
+
+          <div class="auth-field">
+            <label for="loginPassword">Kata Sandi</label>
+            <div class="auth-password-wrap">
+              <input type="password" id="loginPassword" class="auth-input" autocomplete="current-password"
+                placeholder="Masukkan kata sandi" required>
+              <button type="button" class="toggle-pw-btn" data-target="loginPassword" title="Tampilkan/Sembunyikan Sandi">Lihat</button>
+            </div>
+          </div>
+
+          <div id="loginErrorBox" class="auth-alert error" style="display:none;"></div>
+
+          <button type="submit" id="loginSubmitBtn" class="btn-primary auth-submit-btn">
+            Masuk ke DOCUVALID AJA
+          </button>
+        </form>
+
+        <!-- FORM REGISTER (KHUSUS PENGAJU - TANPA OPSI ADMIN/VERIFIKATOR) -->
+        <form id="registerForm" class="auth-form" style="display:none;" novalidate>
+          <div class="auth-field">
+            <label for="regNama">Nama Lengkap</label>
+            <input type="text" id="regNama" class="auth-input" autocomplete="name"
+              placeholder="Contoh: Ahmad Budi Santoso" required>
+          </div>
+
+          <div class="auth-field">
+            <label for="regEmail">Email Resmi Kampus</label>
+            <input type="email" id="regEmail" class="auth-input" autocomplete="email"
+              placeholder="ahmad.budi_ti25a@nusaputra.ac.id" required>
+            <div id="regEmailMetaPreview" class="auth-meta-preview neutral">
+              Format mahasiswa (<code>_ti25a</code>) otomatis mengekstrak Prodi &amp; Angkatan. Email staf/dosen tetap diterima.
+            </div>
+          </div>
+
+          <div class="auth-field-row">
+            <div class="auth-field">
+              <label>Peran Akun Otomatis</label>
+              <div class="auth-input" style="display:flex; align-items:center; justify-content:space-between; background:rgba(56,189,248,0.08); border-color:rgba(56,189,248,0.28); cursor:default;">
+                <span style="font-size:0.8rem; color:var(--text-primary); font-weight:600;">Pengaju</span>
+                <span class="role-chip pengaju">Default RBAC</span>
+              </div>
+            </div>
+            <div class="auth-field">
+              <label for="regInstitusi">Ormawa / Unit (Opsional)</label>
+              <input type="text" id="regInstitusi" class="auth-input" placeholder="Misal: HIMA TI / BEM UNP">
+            </div>
+          </div>
+
+          <div class="auth-field-row">
+            <div class="auth-field">
+              <label for="regPassword">Kata Sandi</label>
+              <div class="auth-password-wrap">
+                <input type="password" id="regPassword" class="auth-input" autocomplete="new-password"
+                  placeholder="Minimal 6 karakter" required>
+                <button type="button" class="toggle-pw-btn" data-target="regPassword">Lihat</button>
+              </div>
+            </div>
+            <div class="auth-field">
+              <label for="regPasswordConfirm">Konfirmasi Sandi</label>
+              <div class="auth-password-wrap">
+                <input type="password" id="regPasswordConfirm" class="auth-input" autocomplete="new-password"
+                  placeholder="Ulangi sandi" required>
+                <button type="button" class="toggle-pw-btn" data-target="regPasswordConfirm">Lihat</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="registerErrorBox" class="auth-alert error" style="display:none;"></div>
+
+          <button type="submit" id="registerSubmitBtn" class="btn-primary auth-submit-btn">
+            Daftar Akun Pengaju &amp; Masuk
+          </button>
+        </form>
+
+        <div class="auth-footer-links">
+          <a href="/admin/login" id="adminPortalLink" class="auth-guest-link" style="text-decoration:none;">
+            Masuk sebagai Admin Pemilik Sistem (/admin/login) →
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= MODAL: PROFIL PENGGUNA & METADATA ================= -->
+  <div class="modal-overlay" id="profileModal">
+    <div class="modal-container" style="max-width: 540px;">
+      <div class="modal-header">
+        <h3>Profil Pengguna Kampus</h3>
+        <button class="close-btn close-modal" title="Tutup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="profileModalBody"></div>
+      <div class="modal-header" style="justify-content: space-between; border-top: 1px solid var(--border-subtle); border-bottom: none;">
+        <button type="button" id="profileLogoutBtn" class="btn-ghost" style="border-color: var(--status-danger-border); color: #fca5a5;">
+          Keluar dari Akun
+        </button>
+        <button type="button" class="btn-primary close-modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL: DETAIL RIWAYAT AUDIT & VERIFIKASI ================= -->
+  <div class="modal-overlay" id="auditDetailModal">
+    <div class="modal-container" style="max-width: 780px;">
+      <div class="modal-header">
+        <div>
+          <h3 id="detailModalTitle">Detail Hasil Audit &amp; Status Revisi</h3>
+          <span id="detailModalSub" style="font-size:0.75rem; color:var(--text-muted);">-</span>
+        </div>
+        <button class="close-btn close-modal" title="Tutup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="auditDetailBody"></div>
+      <div class="modal-header" style="justify-content: flex-end; gap: 0.75rem; border-top: 1px solid var(--border-subtle); border-bottom: none;">
+        <button type="button" class="btn-ghost close-modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="js/bg-dots.js" defer></script>
   <script src="js/rules-engine.js"></script>
   <script src="js/sample-letters.js"></script>
   <script src="js/cv-pipeline.js"></script>
   <script src="js/reference-panel.js" defer></script>
+  <script src="js/auth.js"></script>
   <script src="js/app.js"></script>
 </body>
 

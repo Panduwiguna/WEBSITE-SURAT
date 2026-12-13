@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Admin | DOCUVALID AJA</title>
+  <meta name="description" content="Dashboard Admin Tunggal DOCUVALID AJA: arsip database, riwayat uji surat, dan manajemen aturan.">
+  <link rel="icon" type="image/png" href="/Logo2.jpg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap"
+    rel="stylesheet">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+
+<body>
+  <canvas id="bg-dots-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-container">
+    <header class="navbar">
+      <div class="brand-wrapper">
+        <div class="brand-mark" aria-hidden="true">
+          <img src="/Logo2.jpg" alt="Logo DocuValid Aja" class="brand-logo" />
+        </div>
+        <div class="brand-text">
+          <h1><span class="brand-title">DOCUVALID AJA</span> <span class="badge-pill">Admin Tunggal</span></h1>
+          <p>Panel Pemilik Sistem • Arsip SQLite, Audit &amp; Aturan Pedoman</p>
+        </div>
+      </div>
+
+      <nav class="nav-links" aria-label="Navigasi Admin">
+        <button type="button" id="tabAdminArchive" class="nav-link active" data-admin-section="secArchive">Arsip &amp; Riwayat Audit</button>
+        <button type="button" id="tabAdminTemplates" class="nav-link" data-admin-section="secTemplates">Aturan &amp; Template</button>
+        <button type="button" id="tabAdminRbac" class="nav-link" data-admin-section="secRbac">Manajemen Peran (RBAC)</button>
+        <button type="button" id="tabAdminSecurity" class="nav-link" data-admin-section="secSecurity">Keamanan Admin</button>
+      </nav>
+
+      <div class="nav-actions">
+        <div id="adminProfilePill" class="user-profile-pill" style="cursor:default;">
+          <span class="user-avatar-circle" id="admAvatar">AD</span>
+          <span class="user-pill-info">
+            <span class="user-pill-name" id="admName">Admin Sistem</span>
+            <span class="user-pill-sub">
+              <span class="role-chip verifikator">Admin Tunggal</span>
+              <span class="meta-chip" id="admEmail">-</span>
+            </span>
+          </span>
+        </div>
+
+        <a href="/" class="btn-ghost" style="text-decoration:none;">Halaman Uji Publik</a>
+        <button type="button" id="adminLogoutBtn" class="btn-logout-mini">Keluar</button>
+      </div>
+    </header>
+
+    <main class="admin-main">
+      <!-- SECTION 1: ARSIP DATABASE & RIWAYAT UJI SURAT -->
+      <section id="secArchive" class="admin-section">
+        <div class="admin-section-head">
+          <div>
+            <h2>Arsip Database &amp; Riwayat Uji Surat</h2>
+            <p>Memantau seluruh hasil pengujian surat publik maupun arsip sistem di SQLite (<code>surat_database.db</code>).</p>
+          </div>
+          <button type="button" id="admRefreshBtn" class="btn-ghost">Refresh Data</button>
+        </div>
+
+        <div class="db-stat-grid">
+          <div class="db-stat-card">
+            <div class="lbl">Total Diaudit</div>
+            <div class="val" id="admStatTotal" style="color:#38bdf8;">0</div>
+          </div>
+          <div class="db-stat-card">
+            <div class="lbl">Lolos Validasi</div>
+            <div class="val" id="admStatPass" style="color:#34d399;">0</div>
+          </div>
+          <div class="db-stat-card">
+            <div class="lbl">Perlu Revisi</div>
+            <div class="val" id="admStatWarn" style="color:#fbbf24;">0</div>
+          </div>
+          <div class="db-stat-card">
+            <div class="lbl">Cacat / Ditolak</div>
+            <div class="val" id="admStatFail" style="color:#f87171;">0</div>
+          </div>
+          <div class="db-stat-card">
+            <div class="lbl">Rata-rata Skor</div>
+            <div class="val" id="admStatAvgScore" style="color:#a855f7;">0%</div>
+          </div>
+          <div class="db-stat-card">
+            <div class="lbl">Pass Rate</div>
+            <div class="val" id="admStatPassRate" style="color:#10b981;">0%</div>
+          </div>
+        </div>
+
+        <div class="db-toolbar">
+          <input type="text" id="admSearchInput" class="db-search-input"
+            placeholder="Cari nomor surat, perihal, nama file, atau pengirim...">
+          <select id="admFilterStatus" class="db-filter-select">
+            <option value="ALL">Semua Status Kelayakan</option>
+            <option value="Lolos Validasi">Lolos Validasi</option>
+            <option value="Perlu Revisi">Perlu Revisi</option>
+            <option value="Cacat / Ditolak">Cacat / Ditolak</option>
+          </select>
+        </div>
+
+        <div class="db-table-wrapper" style="max-height: 520px;">
+          <table class="db-table">
+            <thead>
+              <tr>
+                <th style="width:52px;">ID</th>
+                <th>Nomor Surat</th>
+                <th>Perihal &amp; Berkas</th>
+                <th>Template</th>
+                <th style="text-align:center;">Skor</th>
+                <th style="text-align:center;">Status &amp; Revisi</th>
+                <th>Waktu Audit</th>
+                <th style="text-align:center; width:145px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="admHistoryBody">
+              <tr>
+                <td colspan="8" style="text-align:center; padding:1.75rem; color:var(--text-muted);">
+                  Memuat arsip database...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 2: MANAJEMEN ATURAN & TEMPLATE PEDOMAN -->
+      <section id="secTemplates" class="admin-section" style="display:none;">
+        <div class="admin-section-head">
+          <div>
+            <h2>Manajemen Aturan &amp; Template Pedoman</h2>
+            <p>Kelola pola regex nomor surat, kewajiban kop/stempel, dan minimal tanda tangan per organisasi.</p>
+          </div>
+          <button type="button" id="addTemplateBtn" class="btn-primary">+ Tambah Template</button>
+        </div>
+
+        <div id="admTemplatesGrid" class="admin-templates-grid">
+          <!-- Rendered by js/admin.js -->
+        </div>
+      </section>
+
+      <!-- SECTION 3: MANAJEMEN PERAN PENGGUNA (RBAC) -->
+      <section id="secRbac" class="admin-section" style="display:none;">
+        <div class="admin-section-head">
+          <div>
+            <h2>Manajemen Peran Pengguna (RBAC)</h2>
+            <p>Semua pendaftaran baru otomatis berstatus <code>pengaju</code>. Hanya Admin melalui panel ini atau database yang dapat menetapkan peran <code>verifikator</code> atau <code>admin</code>.</p>
+          </div>
+          <button type="button" id="admUsersRefreshBtn" class="btn-ghost">Refresh Pengguna</button>
+        </div>
+
+        <div class="db-table-wrapper">
+          <table class="db-table">
+            <thead>
+              <tr>
+                <th style="width:52px;">ID</th>
+                <th>Nama &amp; Email Kampus</th>
+                <th>Metadata Akademik</th>
+                <th>Peran Saat Ini</th>
+                <th style="width:240px;">Ubah Peran (Admin Only)</th>
+              </tr>
+            </thead>
+            <tbody id="admUsersBody">
+              <tr>
+                <td colspan="5" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
+                  Memuat daftar pengguna...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- SECTION 4: KEAMANAN AKUN ADMIN TUNGGAL -->
+      <section id="secSecurity" class="admin-section" style="display:none;">
+        <div class="admin-section-head">
+          <div>
+            <h2>Keamanan Akun Admin Tunggal</h2>
+            <p>Perbarui kata sandi pemilik sistem. Akses admin tetap dibatasi hanya untuk akun admin berdomain <code>@nusaputra.ac.id</code>.</p>
+          </div>
+        </div>
+
+        <div class="admin-security-card">
+          <form id="adminPwForm" class="auth-form" novalidate>
+            <div class="auth-field">
+              <label for="curAdminPw">Kata Sandi Saat Ini</label>
+              <input type="password" id="curAdminPw" class="auth-input" required placeholder="Masukkan sandi saat ini">
+            </div>
+            <div class="auth-field-row">
+              <div class="auth-field">
+                <label for="newAdminPw">Kata Sandi Baru</label>
+                <input type="password" id="newAdminPw" class="auth-input" required placeholder="Minimal 6 karakter">
+              </div>
+              <div class="auth-field">
+                <label for="confirmAdminPw">Konfirmasi Sandi Baru</label>
+                <input type="password" id="confirmAdminPw" class="auth-input" required placeholder="Ulangi sandi baru">
+              </div>
+            </div>
+            <div id="adminPwStatus" class="auth-alert" style="display:none;"></div>
+            <button type="submit" class="btn-primary" style="align-self:flex-start;">Simpan Kata Sandi Baru</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL DETAIL AUDIT & CATATAN VERIFIKASI ADMIN -->
+  <div class="modal-overlay" id="adminDetailModal">
+    <div class="modal-container" style="max-width: 780px;">
+      <div class="modal-header">
+        <div>
+          <h3 id="admDetailTitle">Detail Hasil Audit</h3>
+          <span id="admDetailSub" style="font-size:0.75rem; color:var(--text-muted);">-</span>
+        </div>
+        <button class="close-btn close-admin-modal" title="Tutup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="admDetailBody"></div>
+      <div class="modal-header" style="justify-content:flex-end; border-top:1px solid var(--border-subtle); border-bottom:none;">
+        <button type="button" class="btn-ghost close-admin-modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL FORM TAMBAH / EDIT TEMPLATE PEDOMAN -->
+  <div class="modal-overlay" id="templateFormModal">
+    <div class="modal-container" style="max-width: 620px;">
+      <div class="modal-header">
+        <h3 id="tplModalTitle">Kelola Template Pedoman</h3>
+        <button class="close-btn close-admin-modal" title="Tutup">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <form id="templateForm" class="auth-form" novalidate>
+          <div class="auth-field-row">
+            <div class="auth-field">
+              <label for="tplIdInput">ID Template (unik)</label>
+              <input type="text" id="tplIdInput" class="auth-input" placeholder="misal: ukm_musik" required>
+            </div>
+            <div class="auth-field">
+              <label for="tplNamaInput">Nama Instansi / Pedoman</label>
+              <input type="text" id="tplNamaInput" class="auth-input" placeholder="UKM Musik Nusa Putra" required>
+            </div>
+          </div>
+
+          <div class="auth-field">
+            <label for="tplRegexInput">Pola Regex Nomor Surat</label>
+            <input type="text" id="tplRegexInput" class="auth-input" style="font-family:var(--font-mono); font-size:0.78rem;"
+              placeholder="^[0-9]{3}/UKM/[A-Z0-9]+/(I|II|...|XII)/[0-9]{4}$" required>
+          </div>
+
+          <div class="auth-field">
+            <label for="tplDescInput">Deskripsi Pedoman</label>
+            <textarea id="tplDescInput" rows="2" class="auth-input" placeholder="Penjelasan singkat aturan organisasi..."></textarea>
+          </div>
+
+          <div class="auth-field-row">
+            <div class="auth-field">
+              <label for="tplMinTtdInput">Minimal Tanda Tangan</label>
+              <input type="number" id="tplMinTtdInput" class="auth-input" min="1" max="5" value="2">
+            </div>
+            <div class="auth-field" style="justify-content:center;">
+              <label style="display:flex; gap:1rem; flex-wrap:wrap; margin-top:1.1rem; cursor:pointer;">
+                <span><input type="checkbox" id="tplKopCheck" checked> Wajib Kop</span>
+                <span><input type="checkbox" id="tplStempelCheck" checked> Wajib Stempel</span>
+                <span><input type="checkbox" id="tplAktifCheck" checked> Aktif</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="tplFormError" class="auth-alert error" style="display:none;"></div>
+          <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:0.4rem;">
+            <button type="button" class="btn-ghost close-admin-modal">Batal</button>
+            <button type="submit" id="tplSubmitBtn" class="btn-primary">Simpan Aturan Template</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/bg-dots.js" defer></script>
+  <script src="/js/admin.js" defer></script>
+</body>
+
+</html>
