@@ -717,7 +717,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (statusLabel) {
           statusLabel.innerHTML = `
             <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981;"></span>
-            Terkoneksi ke Backend &amp; SQLite 3 (<code>surat_database.db</code>)
+            Terkoneksi ke Backend &amp; MySQL (<code>docuvalid_aja</code>)
           `;
         }
         try {

@@ -18,10 +18,13 @@ const MIME_TYPES = {
 };
 
 const SENSITIVE_FILES = new Set([
+  '/.env',
+  '/.env.example',
   '/surat_database.db',
   '/schema.sql',
   '/backend.py',
   '/database.py',
+  '/migrate_sqlite_to_mysql.py',
   '/server.js'
 ]);
 

@@ -23,17 +23,48 @@ Aplikasi web cerdas untuk memvalidasi kepatuhan tata naskah dinas dan format bak
 
 ---
 
-## 🚀 Cara Menjalankan Aplikasi Secara Lokal
+## 🚀 Cara Menjalankan Aplikasi dengan MySQL
 
-Server lokal telah siap dan berjalan. Jika Anda ingin menyalakan ulang di masa mendatang, cukup jalankan perintah berikut di PowerShell atau Command Prompt:
+### 1. Siapkan Database MySQL (phpMyAdmin / MySQL Workbench / CLI)
+- Pastikan layanan **MySQL / MariaDB** sudah berjalan (misal melalui XAMPP, Laragon, atau MySQL Server).
+- **Opsi A (Otomatis via Python):** Backend akan membuat database (`DB_NAME`) dan seluruh tabel/view secara otomatis saat dijalankan.
+- **Opsi B (Manual via phpMyAdmin / MySQL Workbench):**
+  1. Buka **phpMyAdmin** (`http://localhost/phpmyadmin`) atau **MySQL Workbench**.
+  2. Impor atau jalankan file [`schema.sql`](schema.sql) untuk membuat database `docuvalid_aja`, tabel berelasi `InnoDB`, *foreign key* (siap dilihat sebagai ERD di Workbench/Designer), *view* statistik, dan template awal.
 
-```bash
-cd "c:\PANDU\Antigravity IDE\WEBSITE SURAT"
+### 2. Konfigurasi Variabel Lingkungan (`.env`)
+Salin `.env.example` menjadi `.env`, lalu sesuaikan kredensial MySQL Anda:
+```env
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=docuvalid_aja
+```
+
+### 3. Instal Dependensi & Inisialisasi / Migrasi Data (Opsional)
+```powershell
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe database.py
+```
+*(Opsional)* Jika Anda memiliki data lama di `surat_database.db` (SQLite), salin ke MySQL dengan:
+```powershell
+.venv\Scripts\python.exe migrate_sqlite_to_mysql.py
+```
+
+### 4. Jalankan Server Backend & Web Lokal
+Jalankan pada dua terminal:
+```powershell
+# Terminal 1: FastAPI Backend (port 8000)
+.venv\Scripts\python.exe backend.py
+
+# Terminal 2: Node Web Server & API Proxy (port 3000)
 node server.js
 ```
 
-Buka peramban (browser) dan akses URL:
-👉 **[http://localhost:3000](http://localhost:3000)**
+Buka peramban (browser) dan akses:
+- Halaman Utama (Login/Daftar & Inspektor): **[http://localhost:3000](http://localhost:3000)**
+- Portal Login Admin: **[http://localhost:3000/admin/login](http://localhost:3000/admin/login)** (`admin.bem@nusaputra.ac.id`)
 
 ---
 
@@ -43,10 +74,12 @@ Buka peramban (browser) dan akses URL:
 WEBSITE SURAT/
 ├── index.html            # Antarmuka web utama (Semantic HTML5, Accessible)
 ├── server.js             # HTTP server Node.js dengan Reverse Proxy API port 8000
-├── backend.py            # REST API FastAPI (Endpoints Scan & Database Audit)
-├── database.py           # Module Python SQLite 3 (CRUD, Aggregasi Stats & CLI)
-├── schema.sql            # Skema DDL Relasional SQLite & Seed Data Awal
-├── surat_database.db     # File Database SQLite 3 aktif
+├── backend.py            # REST API FastAPI (Auth, RBAC, Scan & Database Audit)
+├── database.py           # Module Python MySQL (PyMySQL, .env, CRUD, Stats & CLI)
+├── migrate_sqlite_to_mysql.py # Skrip opsional migrasi data surat_database.db -> MySQL
+├── schema.sql            # Skema DDL Relasional MySQL (InnoDB, FK, Views & Seed)
+├── .env.example          # Contoh konfigurasi variabel lingkungan MySQL
+├── requirements.txt      # Dependensi Python (FastAPI, PyMySQL, python-dotenv)
 ├── css/
 │   └── style.css         # Desain sistem Glassmorphism, Split View & Modal Database
 └── js/

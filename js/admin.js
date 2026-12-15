@@ -1,6 +1,6 @@
 /**
  * DOCUVALID AJA | DASHBOARD ADMIN TUNGGAL
- * Manajemen arsip database SQLite, tinjauan riwayat uji surat, dan aturan template.
+ * Manajemen arsip database MySQL, tinjauan riwayat uji surat, dan aturan template.
  */
 
 document.addEventListener('DOMContentLoaded', async () => {

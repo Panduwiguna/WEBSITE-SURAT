@@ -2,8 +2,8 @@
 ==============================================================================
 BACKEND API: DOCUVALID AJA
 Sistem Deteksi & Audit Struktur Dokumen Surat BEM - Universitas Nusa Putra
-Arsitektur Akses: Publik (Uji Surat Saja) + Admin Tunggal (/admin & /admin/login)
-FastAPI + OpenCV + SQLite3 Database
+Arsitektur Akses: Autentikasi Kampus (@nusaputra.ac.id) + RBAC + Admin Tunggal
+FastAPI + OpenCV + MySQL Database (PyMySQL)
 ==============================================================================
 """
 
@@ -215,13 +215,24 @@ def startup_event():
 
 @app.get("/")
 def root():
+    cfg = database.get_db_config()
     return {
         "app": "DOCUVALID AJA - API",
         "status": "online",
-        "version": "3.0.0",
-        "access_model": "Public Tester + Single Admin",
+        "version": "3.1.0",
+        "database": f"MySQL ({cfg['host']}:{cfg['port']}/{cfg['database']})",
         "docs_url": "/docs"
     }
+
+
+@app.get("/api/health")
+def health_check():
+    """Memeriksa kesehatan API dan koneksi MySQL."""
+    try:
+        db_info = database.check_db_connection()
+        return {"status": "ok", "database": db_info}
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Koneksi MySQL gagal: {e}")
 
 
 @app.get("/admin/login")
@@ -291,7 +302,7 @@ def admin_logout(
     response: Response,
     authorization: Optional[str] = Header(None),
 ):
-    """Menghapus sesi Admin dari SQLite dan membersihkan cookie."""
+    """Menghapus sesi Admin dari MySQL dan membersihkan cookie."""
     token = _extract_token(request, authorization)
     if token:
         database.delete_session(token)
@@ -659,7 +670,7 @@ def save_validation_admin(
     req: SaveValidationRequest,
     user: Dict[str, Any] = Depends(require_verifier_or_admin),
 ):
-    """Menyimpan hasil audit secara manual dari sesi Admin/Verifikator ke database SQLite."""
+    """Menyimpan hasil audit secara manual dari sesi Admin/Verifikator ke database MySQL."""
     try:
         payload = req.model_dump()
         payload["user_id"] = user["id"]

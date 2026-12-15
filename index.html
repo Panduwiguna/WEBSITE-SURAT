@@ -54,7 +54,7 @@
       <nav class="nav-links" aria-label="Navigasi Utama">
         <button type="button" id="navInspectorBtn" class="nav-link active">Inspektor</button>
         <button type="button" id="databaseBtn" class="nav-link"
-          title="Lihat Riwayat Audit Surat (SQLite)">Riwayat Audit</button>
+          title="Lihat Riwayat Audit Surat (MySQL)">Riwayat Audit</button>
         <button type="button" id="capstoneInfoBtn" class="nav-link" title="Lihat Arsitektur, FURPS & WBS">Info
           Proyek</button>
       </nav>
@@ -372,7 +372,7 @@
 
         <!-- Footer Actions -->
         <div class="audit-footer" style="display:flex; gap:0.6rem;">
-          <button id="saveToDbBtn" class="btn-ghost" title="Simpan rekam jejak hasil audit saat ini ke Database SQLite">
+          <button id="saveToDbBtn" class="btn-ghost" title="Simpan rekam jejak hasil audit saat ini ke Database MySQL">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path>
               <polyline points="17 21 17 13 7 13 7 21"></polyline>
@@ -612,14 +612,14 @@
     </div>
   </div>
 
-  <!-- ================= MODAL: RIWAYAT AUDIT & STATISTIK (SQLITE) ================= -->
+  <!-- ================= MODAL: RIWAYAT AUDIT & STATISTIK (MYSQL) ================= -->
   <div class="modal-overlay" id="databaseModal">
     <div class="modal-container" style="max-width: 920px;">
       <div class="modal-header">
         <div>
           <h3 id="dbModalTitle">Riwayat Audit Surat</h3>
           <span id="dbModalSubtitle" style="font-size:0.75rem; color:var(--text-muted);">
-            Engine: <strong>SQLite 3</strong> (<code>surat_database.db</code>)
+            Engine: <strong>MySQL</strong> (<code>docuvalid_aja</code>)
           </span>
         </div>
         <button class="close-btn close-modal" title="Tutup">
@@ -687,7 +687,7 @@
             <tbody id="dbTableBody">
               <tr>
                 <td colspan="8" style="text-align:center; padding:1.5rem; color:var(--text-muted);">
-                  Memuat rekaman riwayat dari database SQLite...
+                  Memuat rekaman riwayat dari database MySQL...
                 </td>
               </tr>
             </tbody>
@@ -700,7 +700,7 @@
         <span id="dbConnectionStatus"
           style="font-size:0.75rem; color:#34d399; display:flex; align-items:center; gap:0.4rem;">
           <span style="display:inline-block; width:8px; height:8px; border-radius:50%; background:#10b981;"></span>
-          Database Aktif: <code>surat_database.db</code> (SQLite 3)
+          Database Aktif: <code>docuvalid_aja</code> (MySQL)
         </span>
         <button class="btn-primary close-modal">Selesai</button>
       </div>
