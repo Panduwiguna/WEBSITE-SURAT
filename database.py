@@ -85,7 +85,8 @@ def get_connection(use_database: bool = True) -> pymysql.connections.Connection:
         "charset": "utf8mb4",
         "cursorclass": DictCursor,
         "autocommit": False,
-        "connect_timeout": 5,
+        "connect_timeout": 10,
+        "ssl": ssl_ctx,
     }
     if use_database:
         kwargs["database"] = cfg["database"]
