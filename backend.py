@@ -209,8 +209,13 @@ def require_verifier_or_admin(
 
 @app.on_event("startup")
 def startup_event():
-    """Inisialisasi & migrasi skema database saat startup."""
-    database.ensure_schema_and_migrate()
+    
+    """Inisialisasi skema hanya jika AUTO_MIGRATE=true."""
+    if os.getenv("AUTO_MIGRATE", "false").strip().lower() == "true":
+        try:
+            database.ensure_schema_and_migrate()
+        except Exception as e:
+            print(f"[WARN] Startup migration skipped/failed: {e}")
 
 
 @app.get("/")

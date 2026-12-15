@@ -10,6 +10,7 @@ manajemen sesi, RBAC, CRUD validasi surat, review verifikator, dan statistik.
 """
 
 import os
+import ssl
 import re
 import hmac
 import uuid
@@ -58,7 +59,7 @@ PRODI_MAP: Dict[str, str] = {
 
 def get_db_config() -> Dict[str, Any]:
     """Mengambil konfigurasi koneksi MySQL dari environment variables."""
-    port_raw = os.getenv("DB_PORT", "3306").strip() or "3306"
+    port_raw = os.getenv("DB_PORT", "4000").strip() or "4000"
     return {
         "host": os.getenv("DB_HOST", "127.0.0.1").strip() or "127.0.0.1",
         "port": int(port_raw),
@@ -71,6 +72,11 @@ def get_db_config() -> Dict[str, Any]:
 def get_connection(use_database: bool = True) -> pymysql.connections.Connection:
     """Membuka koneksi baru ke MySQL/MariaDB dengan DictCursor & utf8mb4."""
     cfg = get_db_config()
+    ssl_ctx = ssl.create_default_context()
+    ca_path = os.getenv("DB_SSL_CA", "").strip()
+    if ca_path and os.path.exists(ca_path):
+        ssl_ctx.load_verify_locations(cafile=ca_path)
+        
     kwargs: Dict[str, Any] = {
         "host": cfg["host"],
         "port": cfg["port"],
